@@ -58,7 +58,6 @@ export function DayView({
   const { y, m, d } = parseYmdKey(selectedDay);
   const weekday = new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay();
   const isWeekendWithoutLectures = entries.length === 0 && (weekday === 0 || weekday === 6);
-  const weekendDayName = weekday === 6 ? 'Samstag' : 'Sonntag';
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -120,23 +119,14 @@ export function DayView({
         <span className="spinner" />
       </div>
       {entries.length === 0 ? (
-        isWeekendWithoutLectures ? (
-          <div className="dayview__weekend-state" role="status">
-            <p className="dayview__weekend-note">
-              Wochenendtage ohne Termine werden in der Leiste ausgeblendet.
-            </p>
-            <div className="dayview__weekend-empty">
-              <h2>Freier {weekendDayName}</h2>
-              <p>Für heute sind keine Vorlesungen geplant.</p>
-              <button type="button" className="dayview__next-week" onClick={onShowNextWeek}>
-                Nächste Woche anzeigen
-                <span aria-hidden="true">→</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <p className="dayview__empty">Keine Termine — freier Tag.</p>
-        )
+        <div className="dayview__empty">
+          <p role="status">Keine Termine</p>
+          {isWeekendWithoutLectures && (
+            <button type="button" className="dayview__next-week" onClick={onShowNextWeek}>
+              Zur nächsten Woche
+            </button>
+          )}
+        </div>
       ) : (
         entries.map((e, i) => (
           <EntryCard

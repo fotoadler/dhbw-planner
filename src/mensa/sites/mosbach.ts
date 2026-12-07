@@ -7,7 +7,6 @@ export const mosbachDining = defineDiningSite({
   presentation: 'preorder',
   source: { kind: 'dhbw-api' },
   officialInfoUrl: 'https://www.mosbach.dhbw.de/mosbach/campusmensa/',
-  intro: 'Die Mensaria muss vorbestellt werden. Weitere Angebote werden separat geführt.',
   facilities: [{
     id: 'mos-tannenhof',
     name: 'Mensaria by Tannenhof',

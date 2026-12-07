@@ -41,9 +41,15 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
   }
 
   const selectedFacility = facilities.find((facility) => facility.id === selectedFacilityId) ?? facilities[0];
+  const singleFacility = (facilities.length || profile.facilities.length) === 1;
+  const title = singleFacility ? selectedFacility?.name ?? profile.facilities[0]?.name : undefined;
+  const hours = selectedFacility?.mealHours ?? (selectedFacility?.kind === 'external-menu' ? selectedFacility.openingHours : undefined);
   return (
     <section className="mensa" aria-label={`Speiseplan ${profile.label}`}>
-      {profile.intro && <p className="mensa__intro">{profile.intro}</p>}
+      <div className="mensa__header">
+        <h2 className="mensa__title">{title ?? 'Mensa'}</h2>
+        {singleFacility && hours && <p className="mensa__hours">{hours}</p>}
+      </div>
       {showVenuePicker && onSelectSite && (
         <label className="mensa__sitepicker">
           <span>Essensstandort</span>
@@ -81,7 +87,7 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
       )}
 
       {selectedFacility && (
-        <FacilityView facility={selectedFacility} selectedDay={selectedDay} showName={facilities.length === 1} />
+        <FacilityView facility={selectedFacility} selectedDay={selectedDay} hours={singleFacility ? undefined : hours} />
       )}
       {!selectedFacility && status !== 'loading' && (
         <>
@@ -90,6 +96,7 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
         </>
       )}
 
+      {profile.intro && <p className="mensa__intro">{profile.intro}</p>}
       {(snapshot?.partners.length ?? 0) > 0 && (
         <details className="mensa__alternatives">
           <summary>{profile.partnersLabel ?? 'Weitere Angebote am Campus'}</summary>
@@ -105,11 +112,11 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
 function FacilityView({
   facility,
   selectedDay,
-  showName,
+  hours,
 }: {
   facility: DiningFacility;
   selectedDay: string;
-  showName: boolean;
+  hours?: string;
 }) {
   const day = facility.days[selectedDay];
   const period = facility.specialPeriods.find(({ from, to }) => selectedDay >= from && selectedDay <= to);
@@ -118,22 +125,16 @@ function FacilityView({
     [facility.days, selectedDay],
   );
 
-  const visibleHours = facility.mealHours ?? (facility.kind === 'external-menu'
-    ? facility.openingHours
-    : undefined);
-  const showsFacilityHead = showName || Boolean(visibleHours) || facility.kind === 'external-menu';
+  const weeklyMenu = facility.kind === 'external-menu' ? facility.menuUrl : undefined;
 
   return (
     <div className="mensa__facility">
-      {showsFacilityHead && <div className="mensa__facilityhead">
-        <div>
-          {showName && <h3>{facility.name}</h3>}
-          {visibleHours && <p>{visibleHours}</p>}
+      {(hours || weeklyMenu) && (
+        <div className="mensa__facilityhead">
+          {hours && <p className="mensa__hours">{hours}</p>}
+          {weeklyMenu && <ExternalLink href={weeklyMenu} label="Wochenplan öffnen" compact />}
         </div>
-        {facility.kind === 'external-menu' && facility.menuUrl && (
-          <ExternalLink href={facility.menuUrl} label="Wochenplan öffnen" compact />
-        )}
-      </div>}
+      )}
 
       {period && (
         <StatusCard
@@ -182,7 +183,7 @@ function DayMenu({ day, nextDay }: { day: DiningDay | undefined; nextDay: Dining
       )}
       {groups.map(([category, meals]) => (
         <section className="mensa__group" key={category}>
-          <h4>{category}</h4>
+          {(groups.length > 1 || category !== 'Angebot') && <h3>{category}</h3>}
           {meals.map((meal) => <MealRow key={meal.id} meal={meal} />)}
         </section>
       ))}
@@ -228,6 +229,7 @@ function PartnerDirectory({ profile, snapshot }: { profile: DiningSiteProfile; s
   const voucher = snapshot?.voucher ?? profile.voucher;
   return (
     <section className="mensa" aria-label={`Essensangebote ${profile.label}`}>
+      <h2 className="mensa__title">Essensangebote</h2>
       {profile.intro && <p className="mensa__intro">{profile.intro}</p>}
       {voucher && (
         <div className="mensa__voucher">

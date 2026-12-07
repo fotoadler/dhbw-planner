@@ -33,7 +33,9 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
 
     private func sendIfPossible() {
         let session = WCSession.default
-        guard session.activationState == .activated, let snapshot = pendingSnapshot else { return }
+        guard session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled,
+              let snapshot = pendingSnapshot else { return }
 
         let payload = ["snapshot": snapshot]
         do {

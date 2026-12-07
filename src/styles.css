@@ -548,6 +548,11 @@ option {
   border-top: 1px solid var(--line);
 }
 
+.entry + .mensa {
+  padding-top: 0;
+  border-top: 0;
+}
+
 .mensa__header,
 .mensa__facilityhead,
 .mensa__mealrow {

@@ -1,87 +1,66 @@
-# DHBW Planner Store Release
+# Store-Versionen und Builds
 
-## App Identity
+## Aktueller Stand
 
-- App name: DHBW Planner
-- iOS bundle ID: `de.dhbw.raplaplan`
-- Android application ID: `de.dhbw.raplaplan`
-- Current app version: `1.4.1` (`package.json`: `1.4.1`)
-- Current iOS build: `11`
-- Current Android versionCode: `8`
+Version **1.5.5** ist im [App Store](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und bei [Google Play](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan) veröffentlicht. Stand: 28. Oktober 2026.
 
-This is a new app identity.
+| Plattform | Version | Build | Mindestversion |
+| --- | --- | --- | --- |
+| iOS | 1.5.5 | 19 | iOS 15 |
+| Android | 1.5.5 | 23 | Android 7 / API 24 |
 
-## Current Local Status
+App-Name: **DHBW Planner**. Bundle-ID und Android-Application-ID: `de.dhbw.raplaplan`.
 
-- Web build works: `npm run build`
-- Tests pass: `npm test`
-- Capacitor sync works: `npx cap sync` (CocoaPods needs a UTF-8 locale, e.g. `LANG=en_US.UTF-8`)
-- Android debug build works with Java 21
-- Signed Android release bundle works: `./gradlew bundleRelease` with `android/release-signing.properties` in place
-- iOS release build for `generic/platform=iOS` compiles; archiving and signing happen in Xcode
-- Custom app icon and splash assets are generated in `assets/` and copied into native projects
+Versionshinweis in beiden Stores:
 
-## Store Listing Draft
+> Fehlerbehebungen.
 
-Short description:
+Die Änderungen je Version stehen im [Changelog](CHANGELOG.md). Produktarten, Wiederherstellung und Unterstützungshinweise sind in [docs/SUPPORT.md](docs/SUPPORT.md) beschrieben.
 
-DHBW Planner zeigt deinen DHBW-Stundenplan kompakt als Tages- und Wochenansicht mit Kalenderexport und lokalen Erinnerungen — geführt über Standort, Studiengang und Kurs oder alternativ über deinen Rapla-Link.
+### Quellstand und Store-Grafiken
 
-Full description:
+- Quellstand von 1.5.5: `5e33d4b5`.
+- Store-Aufnahmen und Banner: `63652612`, unter [app-store-screenshots/](app-store-screenshots/). Alle Aufnahmen verwenden Beispieldaten.
+- Android-AAB SHA-256: `1a69967bb65e1add8aad23782c5202e049bad7d164a28943881c695d40f388d2`.
+- iOS-App und Widget-Erweiterung deklarieren Deutsch als Sprache.
 
-DHBW Planner ist eine schlanke App für Studierende der DHBW. Im geführten Modus wählst du Standort, Studiengang und Kurs direkt in der App aus; ein Rapla-Link kann weiterhin als manueller Modus verwendet werden. Der Stundenplan wird lokal auf deinem Gerät gespeichert und in einer schnellen Tages- und Wochenansicht angezeigt. Vergangene Wochen sind verfügbar, soweit die jeweilige Quelle die Termine bereitstellt. Optional können Modulnoten und Prüfungsleistungen direkt aus Dualis angezeigt werden.
+## Frühere Builds
 
-Funktionen:
+| Version | iOS-Build | Android-versionCode |
+| --- | --- | --- |
+| 1.5.4 | 18 | 22 |
+| 1.5.3 | 16 | 15 |
+| 1.5.2 | 15 | 14 |
+| 1.5.1 | 14 | 13 |
+| 1.5.0 | 13 | 11 |
 
-- Tagesansicht mit Wochenleiste
-- Wochenansicht mit vergangenen und kommenden Terminen
-- Geführte DHBW-Kursauswahl ohne Rapla-Link
-- Rapla-Link als alternative manuelle Datenquelle
-- Automatische Mensa passend zum DHBW-Standort mit manueller Auswahlmöglichkeit
-- Suchbare Modulfilter zum Ausblenden einzelner Vorlesungen
-- Offline-Anzeige des zuletzt geladenen Stundenplans
-- Export als Kalenderdatei
-- Lokale Erinnerungen vor Uni-Terminen
-- Pull-to-refresh für Aktualisierungen
-- Dualis-Ansicht für Modulnoten und Prüfungen
-- Uni-Mail direkt in der App über den Webmail-Zugang des Standorts
-- Helles und dunkles Design
+## Release vorbereiten
 
-Privacy summary:
+1. `npm test` und `npm run build` ausführen, anschließend mit `npx cap sync` die nativen Projekte synchronisieren.
+2. Versionsnummer in `package.json`, `package-lock.json` und beiden Plattformprojekten abgleichen. Je Store eine unbenutzte Buildnummer verwenden.
+3. Änderungen und Buildnummern in `CHANGELOG.md` und dieser Datei aktualisieren. Store-Aufnahmen bei sichtbaren UI-Änderungen erneuern; nur Beispieldaten verwenden.
+4. Native Funktionen auf beiden Plattformen prüfen. Für Käufe Store-Testkonten verwenden; insbesondere Erstkauf, Wiederholung, Abbruch, ausstehende Zahlung und Wiederherstellung berücksichtigen. Prüfumfang: [Android-Käufe](docs/ANDROID_IAP_QA.md), [Widgets](src/widgets/README.md).
+5. Signierte Pakete erstellen und Versionsnummern sowie enthaltene Web-Assets prüfen. Signierschlüssel und Zugangsdaten gehören nicht ins Repository.
+6. Pakete in die bestehenden Store-Einträge hochladen. Verarbeitung, Review-Einreichung und Veröffentlichung jeweils separat prüfen. Die gewünschte automatische oder manuelle Veröffentlichung pro Release einstellen.
 
-Die App speichert Rapla-Link beziehungsweise API-Kursauswahl, Stundenplan- und Mensa-Cache, ausgeblendete Module, ein lokales Dozenten-Verzeichnis und optionale Dualis-Einstellungen lokal auf dem Gerät. Dualis-Passwörter werden nicht dauerhaft gespeichert. Es wird kein Tracking eingebaut. Netzwerkzugriffe erfolgen direkt zum Abrufen von Stundenplan-, Mensa- und Dualis-Daten. Kalenderexport und lokale Benachrichtigungen werden nur auf dem Gerät verarbeitet.
+### Android
 
-Support text:
+Die bestehende Upload-Signatur weiterverwenden. `android/app/build.gradle` liest die ignorierte Datei `android/release-signing.properties`; die Vorlage liegt daneben. Einen vorhandenen Schlüssel bei Updates nicht ersetzen.
 
-Bei Problemen prüfe zuerst, ob die gewählte Kursquelle erreichbar ist. Im manuellen Modus muss der Rapla-Link in den Einstellungen korrekt hinterlegt und Rapla erreichbar sein; im geführten Modus kann die Kursauswahl erneut durchgeführt werden.
-
-## Android Release Steps
-
-1. Create an upload keystore outside the repository.
-2. Copy `android/release-signing.example.properties` to `android/release-signing.properties`.
-3. Fill in the keystore path and passwords. The file is git-ignored; `android/app/build.gradle` already reads it and applies the release signing config when it exists.
-4. Bump `versionCode` and `versionName` in `android/app/build.gradle`, plus `package.json`, the iOS project and this file.
-5. Build the release app bundle:
+Im Verzeichnis `android/`:
 
 ```sh
 JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ./gradlew bundleRelease
 ```
 
-6. Upload the signed `.aab` to a new Play Console app entry for `de.dhbw.raplaplan`.
+Das signierte AAB in Google Play hochladen und Buildnummer, Versionshinweise sowie Gerätekompatibilität kontrollieren. Legacy-Bundle 9 kann für ältere Geräte enthalten bleiben. Ohne Minifizierung wird keine R8-/ProGuard-Mappingdatei erzeugt.
 
-## iOS Release Steps
+### iOS
 
-1. Open `ios/App/App.xcworkspace` in Xcode.
-2. Select the appropriate Apple Developer Team locally in Xcode.
-3. Confirm bundle ID `de.dhbw.raplaplan`.
-4. Set a unique App Store Connect app record with that bundle ID.
-5. Product > Archive.
-6. Distribute App > App Store Connect.
+`ios/App/App.xcworkspace` in Xcode öffnen, Entwicklerteam und Bundle-ID prüfen und über **Product → Archive** archivieren. Anschließend über **Distribute App → App Store Connect** hochladen. Nach der Verarbeitung das Build der Version zuordnen, Exportangaben prüfen und zur App-Prüfung einreichen.
 
-## Still Needed From You
+### Store-Texte und Datenschutz
 
-- Confirm final app name: `DHBW Planner`.
-- Provide/confirm support URL and privacy policy URL.
-- Create the new App Store Connect app record.
-- Create the new Play Console app record.
-- Decide whether I should generate a new Android upload keystore for this app.
+Beschreibungen müssen die verfügbaren Funktionen und die optionalen In-App-Käufe korrekt benennen. Kalender, Dualis und Mail bleiben kostenlos; Widgets und Gold-Symbol sind die Extras für Unterstützer. Preise werden vom jeweiligen Store lokalisiert.
+
+Die öffentliche Datenschutzerklärung liegt unter [docs/PRIVACY.md](docs/PRIVACY.md). Änderungen an Datenverarbeitung, Berechtigungen oder eingebundenen Diensten müssen dort und in den Store-Angaben berücksichtigt werden.

@@ -3,7 +3,8 @@
  *
  * Einstellungen sind bewusst minimal (siehe Design-Philosophie): Rapla-Link,
  * Morgen-Benachrichtigung (an/aus + Uhrzeit), Live-Aktivitaeten,
- * Vorab-Erinnerung (an/aus + Minuten) und ausgeblendete Vorlesungsmodule.
+ * Vorab-Erinnerung (an/aus + Minuten), ausgeblendete Vorlesungsmodule und
+ * die bevorzugte Kalenderansicht.
  */
 
 import { Preferences } from '@capacitor/preferences';
@@ -12,6 +13,7 @@ import { DEFAULT_BASE_URL, type RaplaConfig } from '../rapla/client';
 import { Mensa, mensaSiteCode } from '../seezeit/types';
 import type { DiningSnapshot } from '../mensa/model';
 import { isThemeMode, type ThemeMode } from '../lib/theme';
+import { withCourseProfiles, type CourseProfile } from './courseProfiles';
 import { canonicalCourseName } from '../dhbwApi/courseName';
 
 const SETTINGS_KEY = 'settings.v4';
@@ -24,12 +26,21 @@ const STORAGE_VERSION = 4;
 export type ScheduleSource = 'rapla' | 'dhbw-api';
 
 export interface ApiSelection {
+  additionalCourses?: string[];
+  selectedAdditionalModules?: string[];
+  selectedOptionalModules?: string[];
+  optionsNoticeSeen?: boolean;
+  optionsConfiguredKey?: string;
+  optionsNoticeKey?: string;
   site: string;
   course: string;
   degree: string;
 }
 
 export interface AppSettings {
+  courseProfiles?: CourseProfile[];
+  primaryProfileId?: string;
+  viewedProfileId?: string;
   /** Der vom Nutzer eingetragene Rapla-Link (Original, für die Anzeige). */
   raplaLink: string;
   rapla: RaplaConfig | null;
@@ -50,8 +61,14 @@ export interface AppSettings {
   mensaAuto: boolean;
   /** Titel der Module, die aus dem sichtbaren Stundenplan ausgeblendet werden. */
   hiddenModules: string[];
+  /** Stundenzellen-Höhe im Wochenkalender in Pixeln (Standard: 64, Min: 40, Max: 120). */
+  calendarHourHeight: number;
   /** Darstellung: Systemvorgabe oder manuell hell/dunkel. */
   themeMode: ThemeMode;
+  /** Ansicht, die beim Öffnen des Kalenders standardmäßig angezeigt wird. */
+  defaultCalendarView: 'day' | 'week' | 'month';
+  /** Opt-in: den eigenen Gerätekalender nach erfolgreichen Abrufen abgleichen. */
+  calendarSyncEnabled: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -68,7 +85,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mensa: 'RV',
   mensaAuto: false,
   hiddenModules: [],
+  calendarHourHeight: 64,
   themeMode: 'auto',
+  defaultCalendarView: 'week',
+  calendarSyncEnabled: false,
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -94,11 +114,11 @@ function parseRaplaConfig(value: unknown): RaplaConfig | null {
     }
 
     const hasUserLink = typeof value.user === 'string' && typeof value.file === 'string';
-    const hasShareLink = typeof value.key === 'string' && typeof value.salt === 'string';
+    const hasShareLink = typeof value.key === 'string' && (value.salt === undefined || typeof value.salt === 'string');
     if (!hasUserLink && !hasShareLink) return null;
     return {
       ...(hasUserLink ? { user: value.user as string, file: value.file as string } : {}),
-      ...(hasShareLink ? { key: value.key as string, salt: value.salt as string } : {}),
+      ...(hasShareLink ? { key: value.key as string, ...(typeof value.salt === 'string' ? { salt: value.salt } : {}) } : {}),
       baseUrl: value.baseUrl,
     };
   } catch {
@@ -116,12 +136,35 @@ function parseApiSelection(value: unknown): ApiSelection | null {
     site: value.site.trim(),
     course: canonicalCourseName(value.site, value.course),
     degree: value.degree.trim(),
+    additionalCourses: Array.isArray(value.additionalCourses) ? [...new Set(value.additionalCourses.filter((c): c is string => typeof c === 'string' && c.startsWith(`${value.site}-`) && c !== value.course))].slice(0, 12) : [],
+    selectedOptionalModules: Array.isArray(value.selectedOptionalModules) ? parseHiddenModules(value.selectedOptionalModules) : undefined,
+    selectedAdditionalModules: Array.isArray(value.selectedAdditionalModules) ? parseHiddenModules(value.selectedAdditionalModules) : undefined,
+    optionsNoticeSeen: value.optionsNoticeSeen === true,
+    optionsConfiguredKey: typeof value.optionsConfiguredKey === 'string' ? value.optionsConfiguredKey : undefined,
+    optionsNoticeKey: typeof value.optionsNoticeKey === 'string' ? value.optionsNoticeKey : undefined,
   };
 }
 
 function parseHiddenModules(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return [...new Set(value.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean))];
+}
+
+function parseCourseProfiles(value: unknown): CourseProfile[] {
+  if (!Array.isArray(value)) return [];
+  const profiles: CourseProfile[] = [];
+  for (const item of value) {
+    if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim() || profiles.some(p => p.id === item.id)) continue;
+    const apiSelection = parseApiSelection(item.apiSelection);
+    const rapla = parseRaplaConfig(item.rapla);
+    const scheduleSource = item.scheduleSource === 'dhbw-api' ? 'dhbw-api' : 'rapla';
+    if (scheduleSource === 'dhbw-api' ? !apiSelection : !rapla) continue;
+    profiles.push({ id: item.id, name: typeof item.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 60) : apiSelection?.course || rapla?.file || 'Rapla',
+      scheduleSource, apiSelection: scheduleSource === 'dhbw-api' ? apiSelection : null,
+      rapla: scheduleSource === 'rapla' ? rapla : null,
+      raplaLink: typeof item.raplaLink === 'string' ? item.raplaLink : '', hiddenModules: parseHiddenModules(item.hiddenModules) });
+  }
+  return profiles;
 }
 
 function defaultSettings(): AppSettings {
@@ -138,12 +181,20 @@ function parseSettings(raw: unknown): AppSettings {
   if (!isRecord(data)) return defaultSettings();
 
   const reminderMinutes = data.reminderMinutes;
+  const rawHourHeight = data.calendarHourHeight;
+  const calendarHourHeight =
+    typeof rawHourHeight === 'number' && Number.isFinite(rawHourHeight)
+      ? Math.min(120, Math.max(40, Math.round(rawHourHeight)))
+      : DEFAULT_SETTINGS.calendarHourHeight;
   const apiSelection = parseApiSelection(data.apiSelection);
   const configuredMensa = isMensa(data.mensa) ? data.mensa : DEFAULT_SETTINGS.mensa;
   const scheduleSource: ScheduleSource =
     data.scheduleSource === 'dhbw-api' && apiSelection ? 'dhbw-api' : 'rapla';
 
   return {
+    courseProfiles: parseCourseProfiles(data.courseProfiles),
+    primaryProfileId: typeof data.primaryProfileId === 'string' ? data.primaryProfileId : undefined,
+    viewedProfileId: typeof data.viewedProfileId === 'string' ? data.viewedProfileId : undefined,
     raplaLink: typeof data.raplaLink === 'string' ? data.raplaLink : DEFAULT_SETTINGS.raplaLink,
     rapla: parseRaplaConfig(data.rapla),
     scheduleSource,
@@ -164,7 +215,10 @@ function parseSettings(raw: unknown): AppSettings {
     mensa: mensaSiteCode(configuredMensa),
     mensaAuto: typeof data.mensaAuto === 'boolean' ? data.mensaAuto : DEFAULT_SETTINGS.mensaAuto,
     hiddenModules: parseHiddenModules(data.hiddenModules),
+    calendarHourHeight,
     themeMode: isThemeMode(data.themeMode) ? data.themeMode : DEFAULT_SETTINGS.themeMode,
+    defaultCalendarView: data.defaultCalendarView === 'day' || data.defaultCalendarView === 'week' || data.defaultCalendarView === 'month' ? data.defaultCalendarView : DEFAULT_SETTINGS.defaultCalendarView,
+    calendarSyncEnabled: data.calendarSyncEnabled === true,
   };
 }
 
@@ -179,7 +233,7 @@ export async function loadSettings(): Promise<AppSettings> {
       }
     }
     if (!value) return defaultSettings();
-    return parseSettings(JSON.parse(value) as unknown);
+    return withCourseProfiles(parseSettings(JSON.parse(value) as unknown));
   } catch {
     return defaultSettings();
   }
@@ -254,15 +308,15 @@ function parseCache(
   };
 }
 
-export async function loadCache(expectedSourceKey?: string): Promise<{
+export async function loadCache(expectedSourceKey?: string, perSource = false): Promise<{
   updatedAt: Date;
   weeks: Record<string, ScheduleEntry[]>;
   sourceKey?: string;
   etag?: string;
 } | null> {
   try {
-    const current = await Preferences.get({ key: CACHE_KEY });
-    const legacy = current.value ? null : await Preferences.get({ key: LEGACY_CACHE_KEY });
+    const current = await Preferences.get({ key: perSource && expectedSourceKey ? `${CACHE_KEY}:${encodeURIComponent(expectedSourceKey)}` : CACHE_KEY });
+    const legacy = perSource || current.value ? null : await Preferences.get({ key: LEGACY_CACHE_KEY });
     const value = current.value ?? legacy?.value;
     if (!value) return null;
     return parseCache(JSON.parse(value) as unknown, expectedSourceKey);
@@ -275,6 +329,7 @@ export async function saveCache(
   weeks: Record<string, ScheduleEntry[]>,
   updatedAt: Date,
   metadata: { sourceKey?: string; etag?: string } = {},
+  perSource = false,
 ): Promise<void> {
   const raw: ScheduleCache = {
     version: 2,
@@ -286,7 +341,7 @@ export async function saveCache(
   for (const [key, entries] of Object.entries(weeks)) {
     raw.weeks[key] = entries.map(serializeEntry);
   }
-  await Preferences.set({ key: CACHE_KEY, value: JSON.stringify(raw) });
+  await Preferences.set({ key: perSource && metadata.sourceKey ? `${CACHE_KEY}:${encodeURIComponent(metadata.sourceKey)}` : CACHE_KEY, value: JSON.stringify(raw) });
 }
 
 /** Mensa-Cache: verlustfreier Standort-Snapshot + Zeitstempel (ms). */

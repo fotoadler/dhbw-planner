@@ -6,9 +6,8 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
     static let shared = WatchSyncSessionDelegate()
 
     private let logger = Logger(subsystem: "de.dhbw.raplaplan", category: "WatchSync")
-    // `queue(snapshot:)` kommt vom Capacitor-Bridge-Thread, die Delegate-Callbacks
-    // von WatchConnectivity – der Puffer braucht deshalb einen Lock.
-    private let lock = NSLock()
+    // Serialize updates so an older snapshot cannot overwrite a newer context.
+    private let deliveryQueue = DispatchQueue(label: "de.dhbw.raplaplan.watch-sync")
     private var pendingSnapshot: String?
 
     func activate() {
@@ -19,10 +18,10 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
     }
 
     func queue(snapshot: String) {
-        lock.lock()
-        pendingSnapshot = snapshot
-        lock.unlock()
-        sendIfPossible()
+        deliveryQueue.async {
+            self.pendingSnapshot = snapshot
+            self.sendIfPossible()
+        }
     }
 
     var isWatchInstalled: Bool {
@@ -33,25 +32,15 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
     }
 
     private func sendIfPossible() {
-        lock.lock()
-        let snapshot = pendingSnapshot
-        lock.unlock()
+        let session = WCSession.default
+        guard session.activationState == .activated, let snapshot = pendingSnapshot else { return }
 
-        guard
-            WCSession.isSupported(),
-            WCSession.default.activationState == .activated,
-            let snapshot
-        else { return }
-
-        let payload: [String: Any] = [
-            "snapshot": snapshot,
-            "updatedAt": Date().timeIntervalSince1970 * 1000,
-        ]
-
+        let payload = ["snapshot": snapshot]
         do {
-            try WCSession.default.updateApplicationContext(payload)
-            if WCSession.default.isReachable {
-                WCSession.default.sendMessage(
+            try session.updateApplicationContext(payload)
+            pendingSnapshot = nil
+            if session.isReachable {
+                session.sendMessage(
                     payload,
                     replyHandler: nil,
                     errorHandler: { [logger] error in
@@ -59,10 +48,6 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
                     }
                 )
             }
-            lock.lock()
-            // Nur zurücksetzen, wenn zwischenzeitlich kein neuerer Snapshot kam.
-            if pendingSnapshot == snapshot { pendingSnapshot = nil }
-            lock.unlock()
         } catch {
             logger.error("Application context failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -73,16 +58,18 @@ private final class WatchSyncSessionDelegate: NSObject, WCSessionDelegate {
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
     ) {
-        sendIfPossible()
+        deliveryQueue.async { self.sendIfPossible() }
     }
 
-    #if os(iOS)
+    func sessionWatchStateDidChange(_ session: WCSession) {
+        deliveryQueue.async { self.sendIfPossible() }
+    }
+
     func sessionDidBecomeInactive(_ session: WCSession) {}
 
     func sessionDidDeactivate(_ session: WCSession) {
         session.activate()
     }
-    #endif
 }
 
 @objc(WatchSyncPlugin)

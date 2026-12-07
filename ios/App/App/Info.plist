@@ -2,10 +2,16 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>SKIncludeConsumableInAppPurchaseHistory</key><true/>
+	<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>de.dhbw.raplaplan.widgets</string><key>CFBundleURLSchemes</key><array><string>dhbwplanner</string></array></dict></array>
 	<key>FirebaseMessagingAutoInitEnabled</key>
 	<false/>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
 	<key>CFBundleDisplayName</key>
         <string>DHBW Planner</string>
 	<key>CFBundleExecutable</key>
@@ -24,12 +30,33 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCalendarsUsageDescription</key>
+	<string>DHBW Planner synchronisiert deinen Stundenplan in einem eigenen Kalender und lässt persönliche Termine unverändert.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>DHBW Planner benötigt Kalenderzugriff, um eigene Stundenplantermine anzulegen, zu aktualisieren und zu entfernen.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
-	<key>UIMainStoryboardFile</key>
-	<string>Main</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>

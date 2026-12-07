@@ -1,6 +1,6 @@
 export interface WatchSyncAvailability {
     available: boolean;
-    platform: 'ios' | 'android' | 'web';
+    platform: 'ios' | 'web';
     watchInstalled?: boolean;
     reason?: string;
 }

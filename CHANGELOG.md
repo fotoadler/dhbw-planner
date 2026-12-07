@@ -2,6 +2,67 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.5.5
+
+- Deutsche Sprachangabe für iOS-App und Widget-Erweiterung korrigiert.
+- Widget-Verlinkung und Freischaltung nach bestätigten Käufen korrigiert.
+- Darstellung kleiner Widgets bei großen Schriftgrößen verbessert.
+- Store-Screenshots und Banner mit aktuellen Demoansichten erneuert.
+
+## 1.5.4
+
+- Freiwillige In-App-Käufe zur Refinanzierung der jährlichen Betriebskosten ergänzt: 1, 3, 5 oder 10 €.
+- Unterstützer erhalten unabhängig vom Betrag Stundenplan-Widgets in drei Größen und ein optionales goldenes App-Symbol. Kalender, Dualis und Mail bleiben kostenlos und werbefrei.
+- Dauerhafte Erstkäufe über dasselbe Store-Konto wiederherstellen; weitere Unterstützungen bleiben möglich.
+- Kaufablauf mit Ladeanzeige, Bestätigung und Dankesanimation ergänzt; ausstehende Zahlungen werden gesondert behandelt.
+- Einstellungen neu gegliedert und Vorschauen für Widgets und App-Symbole ergänzt.
+- Unterstützungshinweise mit Nutzungsfristen und Rückkehrfrist nach längerer Inaktivität ergänzt. Unterstützer erhalten keine automatischen Hinweise.
+
+## 1.5.3 - 2026-10-20
+
+- Rapla-Freigabelinks mit `key=v2:…` auch ohne `salt` akzeptieren.
+- Link nach Neustart erhalten und weitere Kalenderwochen laden.
+
+## 1.5.2 - 2026-10-17
+
+- Persönliche Wahlpflichtseminare, Wahlmodule, Studienschwerpunkte und Gruppen direkt nach der Kurswahl und je Profil in den Einstellungen konfigurieren.
+- Passende Sammel- und Gruppenpläne automatisch zuordnen; gemeinsame und historische Termine erhalten.
+- Bestehende Profile auf noch offene Wahlkonfiguration prüfen, auch nach Profilwechsel und Planaktualisierung.
+- Campusübergreifende Erkennung um WF/WPF, Pluralformen, Gruppenabkürzungen, römische Kennungen und belegte Studienrichtungskürzel erweitern.
+- Module bei überlappenden Wochenterminen gezielt ausblenden; Aktion auch in der Terminübersicht verfügbar.
+- Langes Drücken öffnet den Ausblenden-Dialog erst nach Loslassen und verhindert versehentliche Textmarkierungen.
+
+## 1.5.1 - 2026-10-13
+
+- Gespeicherte Kursprofile direkt im Kalender wechseln, hinzufügen und löschen.
+- Hauptprofil für Erinnerungen, Live-Aktivitäten, Kalenderabgleich, Mail und Dualis festlegen. Weitere Profile bleiben reine Stundenplanansichten; beim erneuten Öffnen erscheint das Hauptprofil.
+- Zeppelin-Universität-Speiseplan zusätzlich zu Seezeit in Friedrichshafen, mit Tageszuordnung und DHBW-Preisen.
+- Fokusrahmen im Profil-Pop-up innerhalb der Kurszeile anzeigen.
+
+## 1.5.0 - 2026-10-11
+
+- Monatsansicht mit Wischnavigation und Tagesübersicht im Detailfenster.
+- Jetzt-Linie in Berliner Ortszeit und passende Wochenendanzeige in der aktuellen Woche.
+- Direkter automatischer Abgleich geladener Termine mit dem Gerätekalender, einschließlich Kurswechsel und Modulfilter; ICS-Export entfällt.
+- Verbesserte Dualis-Navigation und Notenanzeige sowie Terminfarben und Rasterdarstellung.
+- iOS-27-Startabsturz durch Einführung des Scene-Lebenszyklus behoben; native Buildkonfiguration modernisiert.
+- Android-Mailansicht fordert die mobile Webmail-Seite auch auf Tablets an; Viewport wird korrekt eingepasst.
+- Android-16-Zurück-Geste aus Issue #33 bleibt auf einem realen Gerät unbestätigt.
+
+## 1.4.2 - 2026-08-20
+
+### Funktionen und Darstellung
+
+- Die Einstellungen sind im unteren Bereich einheitlich ausgerichtet und nennen jetzt die freundliche Unterstützung durch [dhbw.app](https://dhbw.app/).
+- Der vollständige App-Name „DHBW Planner“ wird bereits auf dem Startbildschirm angezeigt.
+
+### Fehlerbehebungen
+
+- Horizontale Wischbewegungen wechseln in Tages- und Wochenansicht zuverlässig, ohne dabei den Stundenplan vertikal mitzuscrollen.
+- Die Wochenansicht verhindert Overscroll oberhalb der frühesten angezeigten Stunde.
+- Technische Werte wie „Online“ werden nicht mehr als Dozentenname angezeigt. Gültige lokal gespeicherte Dozentennamen bleiben offline verfügbar.
+- Live Activities bleiben in allen Darstellungsmodi lesbar.
+
 ## Unveröffentlicht
 
 ### Funktionen und Darstellung

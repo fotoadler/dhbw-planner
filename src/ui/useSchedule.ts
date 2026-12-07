@@ -13,8 +13,9 @@ import { App as CapApp } from '@capacitor/app';
 import { ScheduleEntry } from '../types';
 import { addDaysYmd, mondayOf, mondayOfYmd, parseYmdKey, ymdKey } from '../lib/berlinTime';
 import { fetchWeek, fetchWeeks } from '../rapla/client';
-import { getCourseSchedule, groupEntriesByWeek } from '../dhbwApi/client';
-import { canonicalCourseName } from '../dhbwApi/courseName';
+import { groupEntriesByWeek } from '../dhbwApi/client';
+import { returnToPrimaryProfile, withCourseProfiles } from '../store/courseProfiles';
+import { getStudyPlan, studyPlanKey, additionalCourses } from '../dhbwApi/studyPlan';
 import { AppSettings, loadCache, loadSettings, saveCache, saveSettings } from '../store/preferences';
 import {
   applyLecturerDirectory,
@@ -25,6 +26,8 @@ import {
 } from '../store/lecturerDirectory';
 import { initNotifications, syncNotifications } from '../notifications/scheduler';
 import { nextLiveActivityTransition, syncCourseLiveActivity } from '../liveActivity/scheduler';
+import { syncDeviceCalendar } from '../calendar/sync';
+import { syncWatchSchedule } from '../watch/bridge';
 import {
   APP_STORE_DEMO_ENTRIES,
   APP_STORE_DEMO_SETTINGS,
@@ -32,7 +35,6 @@ import {
 } from '../demo/appStoreDemo';
 import { isReviewDemoRaplaLink } from '../demo/reviewDemo';
 import { filterScheduleEntries, listScheduleModules, ScheduleModule } from '../schedule/modules';
-import { syncWatchSchedule } from '../watch/bridge';
 
 /** Drei Monate zurück bis drei Monate voraus, damit Kursdetails beide Richtungen zeigen. */
 const WINDOW_RADIUS_DAYS = 92;
@@ -113,12 +115,12 @@ function sameRaplaConfig(
 
 function sameApiSelection(a: AppSettings['apiSelection'] | undefined, b: AppSettings['apiSelection'] | undefined): boolean {
   if (!a && !b) return true;
-  return Boolean(a && b && a.site === b.site && a.course === b.course && a.degree === b.degree);
+  return Boolean(a && b && a.site === b.site && a.course === b.course && a.degree === b.degree && JSON.stringify(additionalCourses(a)) === JSON.stringify(additionalCourses(b)));
 }
 
 function scheduleSourceKey(settings: AppSettings | null | undefined): string | undefined {
   if (settings?.scheduleSource === 'dhbw-api' && settings.apiSelection) {
-    return `api:${settings.apiSelection.site}:${settings.apiSelection.course}`;
+    return studyPlanKey(settings.apiSelection);
   }
   if (settings?.rapla) {
     return `rapla:${settings.rapla.baseUrl}:${settings.rapla.user ?? ''}:${settings.rapla.file ?? ''}:${settings.rapla.key ?? ''}:${settings.rapla.salt ?? ''}`;
@@ -128,6 +130,10 @@ function scheduleSourceKey(settings: AppSettings | null | undefined): string | u
 
 function sameScheduleSource(a: AppSettings | null | undefined, b: AppSettings | null | undefined): boolean {
   return sameRaplaConfig(a?.rapla, b?.rapla) && sameApiSelection(a?.apiSelection, b?.apiSelection) && a?.scheduleSource === b?.scheduleSource;
+}
+
+function synchronizationSettingsKey(settings: AppSettings | null): string {
+  return JSON.stringify(settings && { ...settings, apiSelection: settings.apiSelection ? {...settings.apiSelection, optionsNoticeSeen: undefined, optionsNoticeKey: undefined, optionsConfiguredKey: undefined} : null, courseProfiles: undefined, primaryProfileId: undefined, viewedProfileId: undefined });
 }
 
 export function useSchedule() {
@@ -150,8 +156,10 @@ export function useSchedule() {
   const updatedAtRef = useRef(updatedAt);
   updatedAtRef.current = updatedAt;
   const refreshGenerationRef = useRef(0);
+  const calendarSnapshotCompleteRef = useRef(false);
   const inFlightWeeksRef = useRef(new Map<string, Promise<void>>());
   const cacheWriteChainRef = useRef(Promise.resolve());
+  const settingsWriteChainRef = useRef(Promise.resolve());
   const cacheMetaRef = useRef<{ sourceKey?: string; etag?: string }>({});
 
   // Preferences writes are serialized so a slower, older refresh cannot finish
@@ -172,8 +180,8 @@ export function useSchedule() {
     [weeks, directory],
   );
   const entries = useMemo(
-    () => filterScheduleEntries(allEntries, settings?.hiddenModules ?? []),
-    [allEntries, settings?.hiddenModules],
+    () => filterScheduleEntries(allEntries, settings?.hiddenModules ?? [], settings?.apiSelection),
+    [allEntries, settings?.hiddenModules, settings?.apiSelection],
   );
   const availableModules = useMemo<ScheduleModule[]>(
     () => listScheduleModules(allEntries),
@@ -192,28 +200,30 @@ export function useSchedule() {
       const sourceKey = scheduleSourceKey(s);
       let fresh: WeekMap;
       let failedWeeks: string[] = [];
+      let nextMeta: { sourceKey?: string; etag?: string };
 
       if (apiSelection) {
         const storedEtag = cacheMetaRef.current.sourceKey === sourceKey ? cacheMetaRef.current.etag : undefined;
-        const apiResult = await getCourseSchedule(canonicalCourseName(apiSelection.site, apiSelection.course), storedEtag);
+        const apiResult = await getStudyPlan(apiSelection, storedEtag);
         if (apiResult.notModified) {
           if (Object.keys(weeksRef.current).length === 0) throw new Error('DHBW-API: Kein lokaler Cache für 304-Antwort.');
           fresh = weeksRef.current;
         } else {
           fresh = groupEntriesByWeek(apiResult.entries);
         }
-        cacheMetaRef.current = { sourceKey, etag: apiResult.etag ?? storedEtag };
+        nextMeta = { sourceKey, etag: apiResult.etag ?? storedEtag };
       } else {
         const firstMonday = mondayOfYmd(addDaysYmd(mondayOf(new Date()), -WINDOW_RADIUS_DAYS));
         const freshResult = await fetchWeeks(s.rapla!, firstMonday, WINDOW_WEEKS);
         fresh = Object.fromEntries(freshResult.weeks);
         failedWeeks = freshResult.failedWeeks;
-        cacheMetaRef.current = { sourceKey };
+        nextMeta = { sourceKey };
       }
 
       if (generation !== refreshGenerationRef.current || !sameScheduleSource(settingsRef.current, s)) {
         return;
       }
+      cacheMetaRef.current = nextMeta;
       // Verzeichnis mit frisch geladenen Dozenten aktualisieren (nur im Hochschulnetz nicht leer).
       const { directory: nextDir, changed } = updateLecturerDirectory(
         directoryRef.current,
@@ -242,11 +252,16 @@ export function useSchedule() {
       }
       const filled = filterScheduleEntries(
         applyLecturerDirectory(flatten(merged), nextDir),
-        activeSettings.hiddenModules,
+        activeSettings.hiddenModules, activeSettings.apiSelection,
       );
-      await syncNotifications(filled, activeSettings);
-      await syncCourseLiveActivity(filled, activeSettings, now);
-      await syncWatchSchedule(filled, now);
+      calendarSnapshotCompleteRef.current = failedWeeks.length === 0;
+      // Calendar writes must not wait for notification permission or Live Activity work.
+      await Promise.all([
+        syncDeviceCalendar(filled, activeSettings, calendarSnapshotCompleteRef.current, now),
+        syncNotifications(filled, activeSettings),
+        syncCourseLiveActivity(filled, activeSettings, now),
+        syncWatchSchedule(filled, now),
+      ]);
     } catch {
       // Offline/Netzwerkfehler: letzter Cache bleibt sichtbar, Notifications
       // bleiben auf Basis des Caches geplant.
@@ -256,12 +271,13 @@ export function useSchedule() {
       setOffline(true);
       const activeSettings = settingsRef.current;
       if (activeSettings) {
-        const filled = filterScheduleEntries(
-          applyLecturerDirectory(flatten(weeksRef.current), directoryRef.current),
-          activeSettings.hiddenModules,
+        await syncCourseLiveActivity(
+          filterScheduleEntries(
+            applyLecturerDirectory(flatten(weeksRef.current), directoryRef.current),
+            activeSettings.hiddenModules, activeSettings.apiSelection,
+          ),
+          activeSettings,
         );
-        await syncCourseLiveActivity(filled, activeSettings);
-        await syncWatchSchedule(filled);
       }
     } finally {
       if (generation === refreshGenerationRef.current) setRefreshing(false);
@@ -307,11 +323,14 @@ export function useSchedule() {
         if (!activeSettings || !sameScheduleSource(activeSettings, s)) return;
         const filled = filterScheduleEntries(
           applyLecturerDirectory(flatten(merged), nextDir),
-          activeSettings.hiddenModules,
+          activeSettings.hiddenModules, activeSettings.apiSelection,
         );
-        await syncNotifications(filled, activeSettings);
-        await syncCourseLiveActivity(filled, activeSettings, now);
-        await syncWatchSchedule(filled, now);
+        await Promise.all([
+          syncDeviceCalendar(filled, activeSettings, false, now),
+          syncNotifications(filled, activeSettings),
+          syncCourseLiveActivity(filled, activeSettings, now),
+          syncWatchSchedule(filled, now),
+        ]);
       } catch {
         /* Woche bleibt leer — Offline-Banner zeigt der reguläre Refresh. */
       } finally {
@@ -326,6 +345,7 @@ export function useSchedule() {
   /** Persistiert Einstellungen; bei neuem Provider/Kurs wird der Plan neu geladen. */
   const applySettings = useCallback(
     async (next: AppSettings): Promise<void> => {
+      next = withCourseProfiles(next);
       if (isAppStoreDemo()) {
         // Store-Aufnahmen bleiben datenseitig unverändert, dürfen aber den
         // Theme-Umschalter genauso wie die echte App demonstrieren.
@@ -358,24 +378,37 @@ export function useSchedule() {
       const sourceChanged = !sameScheduleSource(prev, next);
       setSettings(next);
       settingsRef.current = next;
-      await saveSettings(next);
       if (sourceChanged) {
+        calendarSnapshotCompleteRef.current = false;
         refreshGenerationRef.current += 1;
         cacheMetaRef.current = {};
         setWeeks({});
         weeksRef.current = {};
         setUpdatedAt(null);
         setOffline(false);
+      }
+      const write = settingsWriteChainRef.current.then(() => saveSettings(next));
+      settingsWriteChainRef.current = write.catch(() => {});
+      await write;
+      if (settingsRef.current !== next) return;
+      // Browsing or managing saved courses does not replan the main course.
+      if (synchronizationSettingsKey(prev) === synchronizationSettingsKey(next)) return;
+      if (sourceChanged) {
+        // Remove the previous primary course from the watch while loading its replacement.
+        void syncWatchSchedule([]);
         await refresh();
       } else {
         // Nur Benachrichtigungsoptionen geaendert: mit vorhandenen Daten neu planen/synchronisieren.
         const filled = filterScheduleEntries(
           applyLecturerDirectory(flatten(weeksRef.current), directoryRef.current),
-          next.hiddenModules,
+          next.hiddenModules, next.apiSelection,
         );
-        await syncNotifications(filled, next);
-        await syncCourseLiveActivity(filled, next);
-        await syncWatchSchedule(filled);
+        await Promise.all([
+          syncDeviceCalendar(filled, next, calendarSnapshotCompleteRef.current),
+          syncNotifications(filled, next),
+          syncCourseLiveActivity(filled, next),
+          syncWatchSchedule(filled),
+        ]);
       }
     },
     [refresh, reviewDemo],
@@ -400,7 +433,7 @@ export function useSchedule() {
     }
     void (async () => {
       await initNotifications();
-      const s = await loadSettings();
+      const s = returnToPrimaryProfile(await loadSettings());
       const [cache, dir] = await Promise.all([loadCache(scheduleSourceKey(s)), loadLecturerDirectory()]);
       directoryRef.current = dir;
       setDirectory(dir);
@@ -412,11 +445,10 @@ export function useSchedule() {
         weeksRef.current = restored;
         setWeeks(restored);
         setUpdatedAt(cache.updatedAt);
-        const filled = filterScheduleEntries(applyLecturerDirectory(flatten(restored), dir), s.hiddenModules);
-        await syncCourseLiveActivity(filled, s);
-        // Bewusst ohne cache.updatedAt: „jetzt“ ist der aktuelle Zeitpunkt, nicht der
-        // Schreibzeitpunkt des Caches – sonst bekommt die Uhr einen alten Tag als „Heute“.
-        await syncWatchSchedule(filled);
+        const filled = filterScheduleEntries(
+          applyLecturerDirectory(flatten(restored), dir), s.hiddenModules, s.apiSelection,
+        );
+        await Promise.all([syncCourseLiveActivity(filled, s), syncWatchSchedule(filled)]);
       }
       setSettings(s);
       settingsRef.current = s;
@@ -427,23 +459,37 @@ export function useSchedule() {
   // App-Resume: prüfen, ob Refresh + Neuplanung nötig sind.
   useEffect(() => {
     if (demo) return;
+    const returnToMain = () => {
+      const current = settingsRef.current;
+      if (current && current.viewedProfileId !== current.primaryProfileId) {
+        const next = returnToPrimaryProfile(current);
+        settingsRef.current = next;
+        setSettings(next);
+      }
+    };
+    const onVisible = () => { if (document.visibilityState === 'visible') returnToMain(); };
+    document.addEventListener('visibilitychange', onVisible);
     const listener = CapApp.addListener('resume', () => {
+      returnToMain();
       const s = settingsRef.current;
       if (s) {
         const filled = filterScheduleEntries(
           applyLecturerDirectory(flatten(weeksRef.current), directoryRef.current),
-          s.hiddenModules,
+          s.hiddenModules, s.apiSelection,
         );
         void syncCourseLiveActivity(filled, s);
-        void syncWatchSchedule(filled);
+        if (updatedAtRef.current) void syncWatchSchedule(filled);
       }
       const age = updatedAtRef.current ? Date.now() - updatedAtRef.current.getTime() : Infinity;
       if ((s?.rapla || (s?.scheduleSource === 'dhbw-api' && s.apiSelection)) && age > STALE_MS) void refresh();
     });
     return () => {
+      document.removeEventListener('visibilitychange', onVisible);
       void listener.then((l) => l.remove());
     };
   }, [demo, refresh]);
+
+  const synchronizationKey = synchronizationSettingsKey(settings);
 
   // Vor dem nächsten Kurs registriert iOS 26 einen nativen, zeitgesteuerten
   // Start. Die übrige Synchronisierung geschieht nur an Kursgrenzen statt
@@ -463,11 +509,13 @@ export function useSchedule() {
     const delay = Math.max(250, transition.getTime() - now.getTime() + 250);
     const timer = window.setTimeout(sync, delay);
     return () => window.clearTimeout(timer);
-  }, [demo, entries, settings]);
+  }, [demo, entries, synchronizationKey]);
 
   return {
     settings,
     entries,
+    allEntries,
+    loadedWeeks: Object.keys(weeks),
     availableModules,
     updatedAt,
     refreshing,

@@ -30,7 +30,8 @@ final class WatchSyncStore: NSObject, ObservableObject, WCSessionDelegate {
 
     private func apply(context: [String: Any]) {
         guard let raw = context["snapshot"] as? String, let data = raw.data(using: .utf8) else { return }
-        guard let next = try? JSONDecoder().decode(WatchScheduleSnapshot.self, from: data) else { return }
+        guard let next = try? JSONDecoder().decode(WatchScheduleSnapshot.self, from: data), next.version == 1 else { return }
+        if let snapshot, next == snapshot || next.updatedAt < snapshot.updatedAt { return }
         snapshot = next
         defaults.set(data, forKey: snapshotKey)
         // Ohne expliziten Reload zieht die Komplikation die neuen Daten erst mit
@@ -42,7 +43,13 @@ final class WatchSyncStore: NSObject, ObservableObject, WCSessionDelegate {
         _ session: WCSession,
         activationDidCompleteWith activationState: WCSessionActivationState,
         error: Error?
-    ) {}
+    ) {
+        guard activationState == .activated else { return }
+        let context = session.receivedApplicationContext
+        Task { @MainActor in
+            apply(context: context)
+        }
+    }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         Task { @MainActor in

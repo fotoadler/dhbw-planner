@@ -22,6 +22,10 @@ describe('resolveBackAction', () => {
     expect(resolveBackAction(state({ showSettings: true }))).toBe('close-settings');
   });
 
+  it('schließt die Einstellungen, wenn section auf settings steht', () => {
+    expect(resolveBackAction(state({ section: 'settings' }))).toBe('close-settings');
+  });
+
   it('schließt das Sheet auch, wenn darunter noch Ebenen offen sind', () => {
     const open = state({ showSettings: true, selectedBlockKey: 'block', section: 'mail' });
     expect(resolveBackAction(open)).toBe('close-settings');
@@ -57,6 +61,19 @@ describe('resolveBackAction', () => {
 
   it('wechselt von der Wochen- in die Tagesansicht', () => {
     expect(resolveBackAction(state({ calendarView: 'week' }))).toBe('to-calendar-day');
+  });
+
+  it('wechselt von der Monats- in die Tagesansicht', () => {
+    expect(resolveBackAction(state({ calendarView: 'month' }))).toBe('to-calendar-day');
+  });
+
+  it('schließt vor einem Ansichtswechsel das Tagesdetailfenster im Monat', () => {
+    expect(resolveBackAction(state({ calendarView: 'month', weekDetailsOpen: true }))).toBe('close-week-details');
+  });
+
+  it('schließt zuerst die Wochendetails und bleibt dabei in der Wochenansicht', () => {
+    expect(resolveBackAction(state({ calendarView: 'week', weekDetailsOpen: true }))).toBe('close-week-details');
+    expect(resolveBackAction(state({ calendarView: 'week', weekDetailsOpen: false }))).toBe('to-calendar-day');
   });
 
   it('baut den Zustand Ebene für Ebene ab, statt mehrere zu überspringen', () => {

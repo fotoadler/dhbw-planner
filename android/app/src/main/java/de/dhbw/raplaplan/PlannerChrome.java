@@ -17,6 +17,7 @@ import androidx.appcompat.content.res.AppCompatResources;
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.graphics.Insets;
+import androidx.core.view.MenuItemCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
@@ -242,7 +243,7 @@ final class PlannerChrome {
             addTab(menu, DUALIS, "Dualis", R.drawable.planner_school);
             if (hasMail) addTab(menu, MAIL, "Mail", R.drawable.planner_mail);
         }
-        if (hasMail) menu.findItem(MAIL).setContentDescription(mail);
+        if (hasMail) MenuItemCompat.setContentDescription(menu.findItem(MAIL), mail);
         int id = "dualis".equals(selected) ? DUALIS : "mail".equals(selected) && hasMail ? MAIL : CALENDAR;
         menu.findItem(id).setChecked(true);
         for (int i = 0; i < menu.size(); i++) menu.getItem(i).setEnabled(!blocked);

@@ -6,7 +6,7 @@ Die App arbeitet ohne eigenes Backend. Rapla- und Dualis-Daten werden direkt vom
 
 ## Status
 
-Aktuelle Store-Version: **1.5.5** für [iOS](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
+Aktuelle Store-Version: **1.5.6** für [iOS](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
 
 DHBW Planner ist keine offizielle App der DHBW.
 

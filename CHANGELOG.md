@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.6.0
+
+- Neue Apple Watch App mit laufender und nächster Vorlesung, Tagesplan und Komplikation fürs Zifferblatt. Der zuletzt synchronisierte Stundenplan bleibt auf der Uhr verfügbar.
+- Native Navigation und Einstellungen für iOS und Android. Auf iOS sind auch die Modulauswahl und die Unterstützungsvorschauen an das neue Layout angepasst.
+- Übersichtlichere Tagesansicht und kompakterer Speiseplan. Symbole mit gemeinsamer Legende kennzeichnen unter anderem vegetarische und vegane Gerichte, wenn der Speiseplan diese Angaben liefert.
+- Mailansicht und Dialoge berücksichtigen die Systemleisten und Displayausschnitte. Android blendet die Tabs bei geöffneter Mail-Tastatur aus.
+
 ## 1.5.6
 
 - iOS-Sperrbildschirm-Widgets „Jetzt / Nächste“ und „Danach“ für Unterstützer ergänzt, einschließlich Vorlesungen an späteren Tagen.

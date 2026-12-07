@@ -2,37 +2,38 @@
 
 ## Aktueller Stand
 
-Version **1.5.5** ist im [App Store](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und bei [Google Play](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan) veröffentlicht. Stand: 28. Oktober 2026.
+Version **1.5.6** ist im [App Store](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und bei [Google Play](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan) verfügbar. Stand 7. Dezember 2026.
 
 | Plattform | Version | Build | Mindestversion |
 | --- | --- | --- | --- |
-| iOS | 1.5.5 | 19 | iOS 15 |
-| Android | 1.5.5 | 23 | Android 7 / API 24 |
+| iOS | 1.5.6 | 24 | iOS 15 |
+| Android | 1.5.6 | 24 | Android 7 / API 24 |
 
-App-Name: **DHBW Planner**. Bundle-ID und Android-Application-ID: `de.dhbw.raplaplan`.
+Google Play führt zusätzlich das ältere Bundle 9 für API 23. Die App heißt in beiden Stores **DHBW Planner**. Die Bundle-ID und Android-Application-ID lauten `de.dhbw.raplaplan`.
 
-Versionshinweis in beiden Stores:
+Die Änderungen stehen im [Changelog](CHANGELOG.md). Informationen zu Käufen und Wiederherstellung stehen unter [Unterstützung](docs/SUPPORT.md).
 
-> Fehlerbehebungen.
+## Nächstes Update 1.6.0
 
-Die Änderungen je Version stehen im [Changelog](CHANGELOG.md). Produktarten, Wiederherstellung und Unterstützungshinweise sind in [docs/SUPPORT.md](docs/SUPPORT.md) beschrieben.
+| Plattform | Version | Build | Paket |
+| --- | --- | --- | --- |
+| iOS | 1.6.0 | 30 | iPhone-App mit Watch-App und Zifferblatt-Komplikation |
+| Android | 1.6.0 | 30 | Android App Bundle |
 
-### Quellstand und Store-Grafiken
-
-- Quellstand von 1.5.5: `5e33d4b5`.
-- Store-Aufnahmen und Banner: `63652612`, unter [app-store-screenshots/](app-store-screenshots/). Alle Aufnahmen verwenden Beispieldaten.
-- Android-AAB SHA-256: `1a69967bb65e1add8aad23782c5202e049bad7d164a28943881c695d40f388d2`.
-- iOS-App und Widget-Erweiterung deklarieren Deutsch als Sprache.
+Hinweise zur Watch-Einbettung und zum Abgleich stehen unter [Apple Watch](docs/WATCH_APPS.md).
 
 ## Frühere Builds
 
 | Version | iOS-Build | Android-versionCode |
 | --- | --- | --- |
+| 1.5.5 | 19 | 23 |
 | 1.5.4 | 18 | 22 |
 | 1.5.3 | 16 | 15 |
 | 1.5.2 | 15 | 14 |
 | 1.5.1 | 14 | 13 |
 | 1.5.0 | 13 | 11 |
+
+Quellstand von 1.5.5 ist `5e33d4b5`. Die [Store-Aufnahmen](app-store-screenshots/) aus `63652612` verwenden Beispieldaten.
 
 ## Release vorbereiten
 

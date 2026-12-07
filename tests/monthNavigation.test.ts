@@ -29,7 +29,7 @@ vi.mock('@capacitor/core', async (importOriginal) => {
 vi.mock('../src/ui/useSchedule', () => ({ useSchedule: () => ({
   settings: { ...DEFAULT_SETTINGS, rapla: { baseUrl: 'https://example.test', user: 'test', file: 'test' }, mensaEnabled: false },
   entries: scheduleState.entries, allEntries: scheduleState.allEntries ?? scheduleState.entries, availableModules: scheduleState.modules, updatedAt: null, refreshing: false, offline: false, isReviewDemo: false,
-  ensureWeek, applySettings, refresh: vi.fn(),
+  loadedWeeks: [], ensureWeek, applySettings, refresh: vi.fn(),
 }) }));
 vi.mock('../src/ui/useMensa', () => ({ useMensa: () => ({}) }));
 vi.mock('../src/ui/useDualis', () => ({ useDualis: () => ({

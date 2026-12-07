@@ -2,6 +2,14 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.5.6
+
+- iOS-Sperrbildschirm-Widgets „Jetzt / Nächste“ und „Danach“ für Unterstützer ergänzt, einschließlich Vorlesungen an späteren Tagen.
+- Kompakte Android-Sperrbildschirm-Widgets auf unterstützten Geräten ergänzt.
+- Lesbare Vorlesungsnamen, Uhrzeiten und Räume; die zweite iOS-Variante bleibt ohne weiteren Termin transparent.
+- Bebilderte Sperrbildschirm-Vorschau im Kaufdialog ergänzt und Freischaltung beider iOS-Varianten abgesichert.
+- Android-Navigationsleisten-Styles für API 27 und neuer in passende Ressourcen verschoben.
+
 ## 1.5.5
 
 - Deutsche Sprachangabe für iOS-App und Widget-Erweiterung korrigiert.

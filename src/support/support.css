@@ -73,13 +73,14 @@
 .support-preview-heading h3 { flex: 1; }
 .support-preview-x { display: grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px; margin: -8px -8px -8px 0; border-radius: 50%; font-size: 28px; line-height: 1; color: var(--ink-2); background: transparent; }
 .support-preview-copy { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
-.support-widget-carousel { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
+.support-widget-carousel { display: flex; flex-shrink: 0; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: 16px; }
 .support-widget-carousel::-webkit-scrollbar { display: none; }
 .support-widget-carousel:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .support-widget-slide { flex: 0 0 100%; width: 100%; min-width: 0; margin: 0; scroll-snap-align: center; scroll-snap-stop: always; }
-.support-widget-stage { display: flex; align-items: center; justify-content: center; aspect-ratio: 360 / 380; padding: 12px; border-radius: 16px; background: #f0f1f4; }
-.support-widget-stage img { display: block; width: 100%; max-height: 100%; height: auto; object-fit: contain; border-radius: 20px; box-shadow: 0 5px 18px #0000000a; }
+.support-widget-stage { display: flex; align-items: center; justify-content: center; height: min(36dvh, 320px); padding: 12px; border-radius: 16px; background: #f0f1f4; }
+.support-widget-stage img { display: block; width: 100%; max-height: 100%; height: 100%; object-fit: contain; border-radius: 20px; box-shadow: 0 5px 18px #0000000a; }
 .support-widget-stage img.is-small { width: 47%; }
+.support-widget-stage img.is-lock-screen { height: auto; border-radius: 12px; box-shadow: none; }
 .support-widget-slide figcaption { padding-top: 12px; text-align: center; font-size: 16px; font-weight: 600; color: var(--ink); }
 .support-carousel-nav { display: flex; align-items: center; justify-content: center; gap: 16px; margin-block: -8px; }
 .support-carousel-nav button { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; color: var(--accent); background: transparent; }
@@ -97,7 +98,7 @@
 .support-icon-choice:disabled { opacity: .6; }
 .support-icon-selected { min-height: 18px; color: var(--accent); }
 :root[data-theme='dark'] .support-widget-stage, :root[data-theme='dark'] .support-icon-showcase { background: #29292c; }
-@media (max-height: 680px) { .support-widget-stage { max-height: 40dvh; aspect-ratio: auto; height: 300px; } .support-widget-stage img { width: auto; max-width: 100%; } .support-widget-stage img.is-small { width: 45%; max-height: 85%; } }
+@media (max-height: 680px) { .support-widget-stage { height: min(30dvh, 200px); } }
 
 .support-settings > .sheet__note { font-size: 16px; line-height: 1.55; color: var(--ink-2); }
 
@@ -108,6 +109,7 @@
 .support-gold-benefit { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 9px; min-width: 0; min-height: 100px; padding: 14px 12px; overflow: hidden; border: 1px solid #cfb16a; border-radius: 14px; background: #efdca8; color: #503a0d; box-shadow: inset 0 1px 0 #ffffff80, 0 3px 10px #a77f1710; font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; animation: support-benefits-reveal 650ms 100ms ease-out both; }
 .support-gold-benefit:nth-child(2) { animation-delay: 200ms; }
 .support-gold-benefit > span:not(.support-benefit-arrow) { overflow-wrap: anywhere; }
+.support-gold-benefit > small { font-size: 11px; font-weight: 500; line-height: 1.35; }
 .support-gold-benefit .support-benefit-arrow { position: absolute; top: 8px; right: 10px; font-size: 12px; opacity: .65; }
 .support-gold-benefit::after { content: ''; position: absolute; inset: -40% auto -40% -50%; width: 28px; pointer-events: none; background: #ffffff50; transform: rotate(20deg); opacity: 0; animation: support-gold-glint 1600ms 650ms ease-in-out both; }
 .support-gold-benefit:nth-child(2)::after { animation-delay: 850ms; }

@@ -2,6 +2,7 @@ import { createElement, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { Product } from '@capgo/native-purchases';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { Capacitor } from '@capacitor/core';
 const mocks = vi.hoisted(() => ({ purchase: vi.fn(), load: vi.fn() }));
 vi.mock('../../src/support/purchases', () => ({
   SUPPORT_COPY: 'Gefällt dir die App? Um die mit der App verbundenen Kosten etwas abzufangen, freue ich mich über eine kleine, freiwillige Unterstützung.',
@@ -104,6 +105,22 @@ it('shows two gold benefit previews without a personal sign-off or external prof
  expect(container.querySelector('.support-gold-benefits h4')?.textContent).toBe('Als Dankeschön erhältst du:');
  expect(container.textContent).not.toContain('Liebe Grüße');
  expect(container.querySelector('a[href*="linkedin"]')).toBeNull();
+});
+
+it('previews both iOS Lock Screen variants before purchase without unlocking them',async()=>{
+ const platform=vi.spyOn(Capacitor,'getPlatform').mockReturnValue('ios');
+ try {
+  await act(async()=>{render();});
+  expect(container.textContent).toContain('Home- & Sperrbildschirm');
+  await act(async()=>container.querySelector<HTMLButtonElement>('.support-gold-benefit')!.click());
+  const preview=document.querySelector('.support-preview')!;
+  expect(preview.querySelectorAll('.support-widget-slide img')).toHaveLength(4);
+  expect(preview.querySelector('.support-widget-slide img')?.getAttribute('alt')).toContain('Grundlagen der Makroökonomik');
+  expect(preview.textContent).toContain('Jetzt / Nächste · Danach');
+  expect(preview.textContent).toContain('Nach der Unterstützung freigeschaltet');
+  expect(mocks.purchase).not.toHaveBeenCalled();
+  expect(container.querySelectorAll('.support-prices button')).toHaveLength(4);
+ } finally {platform.mockRestore();}
 });
 
 it('clearly identifies repeat tips without implying another feature unlock',async()=>{

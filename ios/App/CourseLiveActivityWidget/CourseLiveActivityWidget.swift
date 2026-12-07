@@ -6,6 +6,7 @@ import WidgetKit
 struct CourseLiveActivityWidgetBundle: WidgetBundle {
     var body: some Widget {
         PlannerScheduleWidget()
+        PlannerAfterScheduleWidget()
         CourseLiveActivityWidget()
     }
 }

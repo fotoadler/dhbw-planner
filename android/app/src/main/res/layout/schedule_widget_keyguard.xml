@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:importantForAccessibility="no" android:background="@android:color/transparent">
+    <LinearLayout android:id="@+id/widget_keyguard_card" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="10dp" android:background="@drawable/schedule_widget_background"
+        android:importantForAccessibility="yes" android:focusable="true" android:clipToOutline="true">
+        <TextView android:id="@+id/widget_keyguard_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="DHBW Planner" android:textSize="12sp" android:textColor="@color/widget_secondary" android:textStyle="bold"
+            android:importantForAccessibility="no" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" />
+        <TextView android:id="@+id/widget_keyguard_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="Stundenplan öffnen" android:textSize="18sp" android:textColor="@color/widget_primary" android:textStyle="bold"
+            android:fontFamily="sans-serif-rounded" android:importantForAccessibility="no" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end"
+            android:breakStrategy="balanced" android:hyphenationFrequency="none" />
+        <TextView android:id="@+id/widget_keyguard_detail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="Stundenplan in der App laden ↗" android:textSize="13sp" android:textColor="@color/widget_secondary"
+            android:importantForAccessibility="no" android:includeFontPadding="false" android:maxLines="2" android:ellipsize="end" />
+    </LinearLayout>
+</FrameLayout>

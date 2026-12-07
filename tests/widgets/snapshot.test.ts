@@ -52,3 +52,35 @@ it('keeps manual Rapla lectures and deep links without a course name or room',()
  expect(widgetDayState(s,base.now)).toBe('scheduled');
  expect(parseWidgetLink(`dhbwplanner://day?date=${s.days[0].date}&profile=${s.profileId}`)).toEqual({date:'2026-10-21',profileId:'primary'});
 });
+
+it('exports the next loaded lectures beyond the 14-day Home Screen window',()=>{
+ const s=widgetSnapshot({...base,fullCourse:true,entries:[
+  lecture('2026-12-02T08:00Z','2026-12-02T10:00Z','Later'),
+  lecture('2026-11-18T08:00Z','2026-11-18T10:00Z','Next'),
+  lecture('2026-10-21T06:00Z','2026-10-21T07:00Z','Ended'),
+  {...lecture('2026-10-22T08:00Z','2026-10-22T10:00Z'),type:'holiday'},
+ ]});
+ expect(s.days.flatMap(d=>d.events).map(e=>e.title)).toEqual(['Ended']);
+ expect(s.upcoming?.events.map(e=>e.title)).toEqual(['Next','Later']);
+ expect(s.upcoming?.complete).toBe(true);
+});
+it('does not skip an unloaded week to claim a later cached event is next',()=>{
+ const s=widgetSnapshot({...base,loadedWeeks:['2026-10-19','2026-11-02'],entries:[
+  lecture('2026-10-22T08:00Z','2026-10-22T10:00Z','Known'),
+  lecture('2026-11-03T08:00Z','2026-11-03T10:00Z','Behind unknown week'),
+ ]});
+ expect(s.upcoming?.events.map(e=>e.title)).toEqual(['Known']);
+ expect(s.upcoming?.complete).toBe(false);
+});
+it('keeps future data redacted when locked or not loaded',()=>{
+ for(const overrides of [{unlocked:false},{updatedAt:null}]) {
+  const s=widgetSnapshot({...base,fullCourse:true,...overrides,entries:[lecture('2026-11-18T08:00Z','2026-11-18T10:00Z','Private')]});
+  expect(s.upcoming).toEqual({events:[],complete:false});
+ }
+});
+it('bounds the future cache and marks a truncated course as incomplete',()=>{
+ const entries=Array.from({length:181},(_,i)=>lecture('2026-11-18T08:00Z','2026-11-18T10:00Z',`Event ${i}`));
+ const s=widgetSnapshot({...base,fullCourse:true,entries});
+ expect(s.upcoming?.events).toHaveLength(180);
+ expect(s.upcoming?.complete).toBe(false);
+});

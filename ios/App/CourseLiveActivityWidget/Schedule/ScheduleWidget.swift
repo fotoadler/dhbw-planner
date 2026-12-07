@@ -7,8 +7,10 @@ struct PlannerEvent: Decodable {
     var endDate: Date { Date(timeIntervalSince1970: end / 1000) }
 }
 struct PlannerDay: Decodable { let date: String; let known: Bool; let events: [PlannerEvent] }
+struct PlannerUpcomingSchedule: Decodable { let events: [PlannerEvent]; let complete: Bool }
 struct PlannerSnapshot: Decodable {
     let unlocked: Bool; let profileId: String; let course: String; let updatedAt: Double; let days: [PlannerDay]
+    var upcoming: PlannerUpcomingSchedule? = nil
     var courseLabel: String { course.trimmingCharacters(in: .whitespacesAndNewlines) }
     static var empty: Self { .init(unlocked: false, profileId: "", course: "", updatedAt: 0, days: []) }
     static func read() -> Self {
@@ -42,7 +44,10 @@ private func plannerDayKey(_ date: Date) -> String {
 }
 struct PlannerTimeline: TimelineProvider {
     func placeholder(in context: Context) -> PlannerWidgetEntry {
-        let now = Date()
+        Self.previewEntry(snapshot: .read(), now: Date())
+    }
+    static func previewEntry(snapshot storedSnapshot: PlannerSnapshot, now: Date) -> PlannerWidgetEntry {
+        guard storedSnapshot.unlocked else { return .init(date: now, snapshot: .empty) }
         let snapshot = PlannerSnapshot(unlocked: true, profileId: "", course: "DHBW Planner", updatedAt: now.timeIntervalSince1970 * 1000,
             days: [.init(date: plannerDayKey(now), known: true, events: [.init(title: "Medienwirtschaft", start: now.addingTimeInterval(1800).timeIntervalSince1970 * 1000, end: now.addingTimeInterval(5400).timeIntervalSince1970 * 1000, room: "RV 201"), .init(title: "Kommunikation", start: now.addingTimeInterval(6300).timeIntervalSince1970 * 1000, end: now.addingTimeInterval(11700).timeIntervalSince1970 * 1000, room: "RV 203"), .init(title: "Marketing", start: now.addingTimeInterval(12600).timeIntervalSince1970 * 1000, end: now.addingTimeInterval(18000).timeIntervalSince1970 * 1000, room: "RV 205")])])
         return .init(date: now, snapshot: snapshot)
@@ -58,7 +63,7 @@ struct PlannerTimeline: TimelineProvider {
         for offset in 1...14 {
             if let day = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)) { dates.insert(day) }
         }
-        for event in snapshot.days.flatMap({ $0.events }) {
+        for event in snapshot.days.flatMap({ $0.events }) + (snapshot.upcoming?.events ?? []) {
             if event.startDate > now { dates.insert(event.startDate) }
             if event.endDate > now { dates.insert(event.endDate) }
         }
@@ -80,12 +85,208 @@ struct PlannerWidgetPaper: View {
 struct PlannerWidgetView: View {
     @Environment(\.widgetFamily) var family
     let entry: PlannerWidgetEntry
+    var accessoryRole: PlannerAccessoryRole = .current
+    private var accessory: Bool {
+        family == .accessoryRectangular
+    }
     var body: some View {
+        let presentation = PlannerAccessoryPresentation(entry: entry, role: accessoryRole)
+        surface.widgetURL(accessory ? presentation.link : entry.link).privacySensitive()
+            .accessibilityHidden(accessory && presentation.hidden)
+    }
+    @ViewBuilder private var surface: some View {
         if #available(iOS 17.0, *) {
-            PlannerWidgetContent(entry: entry, family: family).containerBackground(for: .widget) { PlannerWidgetPaper() }.widgetURL(entry.link).privacySensitive()
+            content.containerBackground(for: .widget) {
+                if accessory { Color.clear } else { PlannerWidgetPaper() }
+            }
+        } else if accessory {
+            content
         } else {
-            PlannerWidgetContent(entry: entry, family: family).padding(16).background(PlannerWidgetPaper()).widgetURL(entry.link).privacySensitive()
+            content.padding(16).background(PlannerWidgetPaper())
         }
+    }
+    @ViewBuilder private var content: some View {
+        if accessory {
+            PlannerAccessoryWidget(entry: entry, role: accessoryRole)
+        } else {
+            PlannerWidgetContent(entry: entry, family: family)
+        }
+    }
+}
+
+/// Lock Screen widgets use the same snapshot, entitlement and timeline as the
+/// Home Screen. Never expose cached event details while locked or unknown.
+enum PlannerAccessoryRole: CaseIterable {
+    case current, after
+}
+
+struct PlannerAccessoryPresentation {
+    let entry: PlannerWidgetEntry
+    var role: PlannerAccessoryRole = .current
+    var event: PlannerEvent? {
+        guard entry.snapshot.unlocked else { return nil }
+        let events: [PlannerEvent]
+        if let upcoming = entry.snapshot.upcoming {
+            events = upcoming.events
+        } else {
+            guard entry.day?.known == true else { return nil }
+            events = entry.snapshot.days.filter { $0.known && $0.date >= plannerDayKey(entry.date) }.flatMap { $0.events }
+        }
+        let remaining = events.filter { $0.endDate > entry.date && $0.end > $0.start }
+            .sorted { $0.start == $1.start ? $0.end < $1.end : $0.start < $1.start }
+        return role == .after ? remaining.dropFirst().first : remaining.first
+    }
+    var needsData: Bool {
+        if let upcoming = entry.snapshot.upcoming { return event == nil && !upcoming.complete }
+        return entry.day?.known != true
+    }
+    var hidden: Bool {
+        role == .after && entry.snapshot.unlocked && !needsData && event == nil
+    }
+    var link: URL? {
+        if hidden { return nil }
+        guard let event, var components = URLComponents(url: entry.link, resolvingAgainstBaseURL: false) else { return entry.link }
+        components.queryItems = [.init(name: "date", value: plannerDayKey(event.startDate)),
+                                 .init(name: "profile", value: entry.snapshot.profileId)]
+        return components.url
+    }
+    var ongoing: Bool { event.map { $0.startDate <= entry.date } ?? false }
+    var timeCaption: String {
+        if role == .current && ongoing { return "Jetzt" }
+        guard let event, plannerDayKey(event.startDate) != plannerDayKey(entry.date) else {
+            return role == .after ? "Danach" : ongoing ? "Jetzt" : "Ab"
+        }
+        var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        if role == .current, let tomorrow = calendar.date(byAdding: .day, value: 1, to: entry.date),
+           plannerDayKey(event.startDate) == plannerDayKey(tomorrow) { return "Morgen" }
+        let formatter = DateFormatter(); formatter.locale = Locale(identifier: "de_DE")
+        formatter.timeZone = calendar.timeZone
+        let sameYear = calendar.component(.year, from: event.startDate) == calendar.component(.year, from: entry.date)
+        formatter.dateFormat = sameYear ? (role == .after ? "dd.MM." : "EE dd.MM.") : "dd.MM.yy"
+        return (role == .after ? "Danach · " : "") + formatter.string(from: event.startDate)
+    }
+    var symbol: String? {
+        if !entry.snapshot.unlocked { return "lock" }
+        if needsData { return "arrow.clockwise" }
+        if event != nil { return ongoing ? "book.closed" : "calendar" }
+        return nil
+    }
+    var title: String {
+        if !entry.snapshot.unlocked { return "Widgets freischalten" }
+        if needsData { return "Stundenplan laden" }
+        if let event { return event.title }
+        if entry.snapshot.upcoming != nil { return "Keine Vorlesung geplant" }
+        return entry.day?.events.isEmpty == false ? "Geschafft" : "Vorlesungsfrei"
+    }
+    var dayCaption: String? {
+        entry.snapshot.unlocked && entry.snapshot.upcoming == nil && entry.day?.known == true && event == nil ? "Heute" : nil
+    }
+    var compactTitle: String {
+        if !entry.snapshot.unlocked { return "Freischalten" }
+        if needsData { return "App öffnen" }
+        if entry.snapshot.upcoming != nil { return "Keine Vorlesung" }
+        return entry.day?.events.isEmpty == false ? "Geschafft" : "Heute frei"
+    }
+    var accessibilityLabel: String {
+        if hidden { return "" }
+        guard let event else { return [dayCaption, title, "App öffnen"].compactMap { $0 }.joined(separator: ". ") + "." }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "de_DE")
+        formatter.timeZone = TimeZone(identifier: "Europe/Berlin")
+        formatter.dateFormat = "HH:mm"
+        let startTime = formatter.string(from: event.startDate)
+        let endTime = formatter.string(from: event.endDate)
+        formatter.dateFormat = "EEEE, d. MMMM yyyy"
+        let day = formatter.string(from: event.startDate)
+        return [role == .after ? "Danach" : ongoing ? "Jetzt" : "Als Nächstes", event.title,
+                day, "\(startTime) bis \(endTime)",
+                event.room, "Tagesansicht öffnen"].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+}
+
+struct PlannerAccessoryWidget: View {
+    let entry: PlannerWidgetEntry
+    var role: PlannerAccessoryRole = .current
+    @ScaledMetric(relativeTo: .caption2) private var compactFontSize: CGFloat = 10
+    private var presentation: PlannerAccessoryPresentation { .init(entry: entry, role: role) }
+    @ViewBuilder
+    var body: some View {
+        if presentation.hidden {
+            Color.clear.accessibilityHidden(true).allowsHitTesting(false)
+        } else {
+            GeometryReader { bounds in
+                card(compact: bounds.size.height < 68)
+            }
+        }
+    }
+    private func card(compact: Bool) -> some View {
+        rectangular(compact: compact)
+        .padding(.horizontal, compact ? 6 : 8)
+        .padding(.vertical, compact ? 2 : 5)
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.35), lineWidth: 0.75)
+                .accessibilityHidden(true)
+        }
+        .multilineTextAlignment(.center)
+        .environment(\.locale, Locale(identifier: "de_DE"))
+        .environment(\.timeZone, TimeZone(identifier: "Europe/Berlin")!)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(presentation.accessibilityLabel)
+    }
+    private func detailFont(compact: Bool, weight: Font.Weight = .semibold) -> Font {
+        compact ? .system(size: compactFontSize, weight: weight) : .caption2.weight(weight)
+    }
+    private func rectangular(compact: Bool) -> some View {
+        ViewThatFits(in: .vertical) {
+            rectangularDetails(compact: compact).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .center, spacing: compact ? 1 : 2) {
+                if let event = presentation.event {
+                    eventTime(event, compact: compact)
+                    Text(event.title).font(detailFont(compact: compact)).lineLimit(2)
+                        .minimumScaleFactor(0.85).allowsTightening(true)
+                } else {
+                    Text(presentation.title).font(.caption.weight(.semibold)).lineLimit(2)
+                }
+            }.fixedSize(horizontal: false, vertical: true)
+            if let event = presentation.event {
+                eventTime(event, compact: compact)
+            } else {
+                Text(presentation.compactTitle).font(.caption.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.5)
+            }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+    private func eventTime(_ event: PlannerEvent, compact: Bool) -> some View {
+        Text("\(presentation.timeCaption) \(event.startDate, style: .time)–\(event.endDate, style: .time)")
+            .font(detailFont(compact: compact)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+    }
+    private func rectangularDetails(compact: Bool) -> some View {
+        VStack(alignment: .center, spacing: compact ? 1 : 2) {
+            if let event = presentation.event {
+                eventTime(event, compact: compact)
+                Text(event.title).font(detailFont(compact: compact)).lineLimit(2)
+                    .minimumScaleFactor(0.85).allowsTightening(true)
+                if !event.room.isEmpty {
+                    Text(event.room).font(detailFont(compact: compact, weight: .regular)).lineLimit(1)
+                }
+            } else {
+                if let caption = presentation.dayCaption {
+                    Text(caption).font(.caption2.weight(.medium))
+                }
+                Group {
+                    if let symbol = presentation.symbol {
+                        Label(presentation.title, systemImage: symbol)
+                    } else {
+                        Text(presentation.title)
+                    }
+                }.font(.headline).lineLimit(2).minimumScaleFactor(0.8)
+                if !entry.snapshot.unlocked || presentation.needsData {
+                    Text(!entry.snapshot.unlocked ? "Für Unterstützer" : "In der App aktualisieren")
+                        .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+                }
+            }
+        }.frame(maxWidth: .infinity, alignment: .center)
     }
 }
 struct PlannerWidgetContent: View {
@@ -368,9 +569,21 @@ private struct PlannerLockedWidget: View {
 struct PlannerScheduleWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "DHBWSchedule", provider: PlannerTimeline()) { PlannerWidgetView(entry: $0) }
-            .configurationDisplayName("DHBW Stundenplan")
-            .description("Stundenplan-Widgets für Unterstützer.")
-            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+            .configurationDisplayName("Jetzt / Nächste")
+            .description("Die aktuelle oder nächste Vorlesung mit Uhrzeiten und Raum. Für Unterstützer.")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
+                                .accessoryRectangular])
+    }
+}
+
+struct PlannerAfterScheduleWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DHBWScheduleAfter", provider: PlannerTimeline()) {
+            PlannerWidgetView(entry: $0, accessoryRole: .after)
+        }
+        .configurationDisplayName("Danach")
+        .description("Die Vorlesung danach, auch an einem späteren Tag. Bleibt unsichtbar, wenn keine weitere geplant ist. Für Unterstützer.")
+        .supportedFamilies([.accessoryRectangular])
     }
 }
 

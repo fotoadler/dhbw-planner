@@ -23,7 +23,7 @@ it('shows three native widget screenshots with navigation and supports Android B
  const trigger=container.querySelector<HTMLButtonElement>('.support-gold-benefit')!;trigger.focus();
  await act(async()=>trigger.click());
  expect(document.querySelectorAll('.support-widget-slide img')).toHaveLength(3);
- const next=document.querySelector<HTMLButtonElement>('[aria-label="Nächste Widget-Größe"]')!;
+ const next=document.querySelector<HTMLButtonElement>('[aria-label="Nächste Widget-Ansicht"]')!;
  await act(async()=>next.click());expect(document.querySelector('[aria-label="Mittel anzeigen"]')!.getAttribute('aria-current')).toBe('true');
  await act(async()=>next.click());expect(next.disabled).toBe(true);
  await act(async()=>{expect(closeSupportPreview()).toBe(true);});

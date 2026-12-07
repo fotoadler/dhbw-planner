@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -50,7 +51,7 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
                 installed = true; Bundle options = manager.getAppWidgetOptions(id);
                 int width=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,0), height=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,0);
                 int actual = width == 0 || height == 0 ? size : (height >= 300 && width >= 200 ? 3 : width >= 200 ? 2 : 1);
-                manager.updateAppWidget(id,render(context,id,data,now,actual));
+                manager.updateAppWidget(id,render(context,id,data,now,actual,options));
             }
         }
         Intent alarmIntent = new Intent(context,ScheduleWidgetProvider.class).setAction(REFRESH);
@@ -84,6 +85,63 @@ public class ScheduleWidgetProvider extends AppWidgetProvider {
         return views;
     }
     static RemoteViews render(Context context,int id,JSONObject data,long now,int size) {
+        return render(context,id,data,now,size,AppWidgetManager.getInstance(context).getAppWidgetOptions(id));
+    }
+    static RemoteViews render(Context context,int id,JSONObject data,long now,int size,Bundle options) {
+        int category=options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY,AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN);
+        if ((category & AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0) return renderKeyguard(context,id,data,now,options);
+        return renderHome(context,id,data,now,size);
+    }
+    private static RemoteViews renderKeyguard(Context context,int id,JSONObject data,long now,Bundle options) {
+        RemoteViews views=new RemoteViews(context.getPackageName(),R.layout.schedule_widget_keyguard);
+        boolean unlocked=data.optBoolean("unlocked"),hasProfile=!data.optString("profileId").trim().isEmpty();
+        String today=format(now,"yyyy-MM-dd"); JSONObject day=null;
+        JSONArray days=data.optJSONArray("days");
+        if(days!=null)for(int i=0;i<days.length();i++) {
+            JSONObject candidate=days.optJSONObject(i);
+            if(candidate!=null&&today.equals(candidate.optString("date"))){day=candidate;break;}
+        }
+        boolean known=unlocked&&hasProfile&&day!=null&&day.optBoolean("known");
+        JSONArray events=known?day.optJSONArray("events"):null;
+        JSONObject next=null; boolean hasEvents=false;
+        if(events!=null)for(int i=0;i<events.length();i++) {
+            JSONObject event=events.optJSONObject(i);
+            if(event==null||event.optLong("end")<=event.optLong("start"))continue;
+            hasEvents=true;
+            if(event.optLong("end")>now&&(next==null||event.optLong("start")<next.optLong("start")))next=event;
+        }
+        String status,title,detail,time="";
+        if(!unlocked){status="DHBW Planner";title="Widgets freischalten";detail="Unterstützer werden ↗";}
+        else if(!known){status="DHBW Planner";title="Stundenplan öffnen";detail="Stundenplan in der App laden ↗";}
+        else if(next==null){status="Heute";title=hasEvents?"Für heute geschafft":"Heute keine Vorlesung";detail="Tagesansicht öffnen ↗";}
+        else {
+            status=next.optLong("start")<=now?"Jetzt":"Als Nächstes";
+            time=format(next.optLong("start"),"HH:mm")+" – "+format(next.optLong("end"),"HH:mm");
+            title=next.optString("title").trim();if(title.isEmpty())title="Vorlesung";
+            detail=next.optString("room").trim();
+        }
+        views.setTextViewText(R.id.widget_keyguard_status,status+(time.isEmpty()?"":" · "+time));
+        // A lockscreen host may reserve several grid rows. Keep our card content-sized,
+        // instead of spreading these three labels across that system allocation.
+        boolean narrowLargeText=options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,240)<280
+            &&context.getResources().getConfiguration().fontScale>=1.5f;
+        if(narrowLargeText){
+            if(!time.isEmpty())views.setTextViewText(R.id.widget_keyguard_status,("Als Nächstes".equals(status)?"Ab":status)+" "+time.replace(" – ","–"));
+            views.setTextViewTextSize(R.id.widget_keyguard_status,android.util.TypedValue.COMPLEX_UNIT_SP,10);
+            views.setTextViewTextSize(R.id.widget_keyguard_title,android.util.TypedValue.COMPLEX_UNIT_SP,15);
+            views.setTextViewTextSize(R.id.widget_keyguard_detail,android.util.TypedValue.COMPLEX_UNIT_SP,11);
+        }
+        views.setTextViewText(R.id.widget_keyguard_title,title);
+        views.setTextViewText(R.id.widget_keyguard_detail,detail);
+        views.setViewVisibility(R.id.widget_keyguard_detail,detail.isEmpty()?View.GONE:View.VISIBLE);
+        views.setContentDescription(R.id.widget_keyguard_card,status+". "+(time.isEmpty()?"":time+". ")+title+(detail.isEmpty()?"":". "+detail));
+        Uri link=unlocked?new Uri.Builder().scheme("dhbwplanner").authority("day").appendQueryParameter("date",today).appendQueryParameter("profile",data.optString("profileId")).build():Uri.parse("dhbwplanner://support");
+        Intent open=new Intent(context,MainActivity.class).setAction(Intent.ACTION_VIEW).setData(link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        // The system authenticates activity launches from keyguard; MainActivity never uses showWhenLocked.
+        views.setOnClickPendingIntent(R.id.widget_keyguard_card,PendingIntent.getActivity(context,id,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));
+        return views;
+    }
+    private static RemoteViews renderHome(Context context,int id,JSONObject data,long now,int size) {
         if (!data.optBoolean("unlocked")) return renderLocked(context,id,size);
         int layout=size==1?R.layout.schedule_widget_small:size==2?R.layout.schedule_widget_medium:R.layout.schedule_widget;
         RemoteViews views=new RemoteViews(context.getPackageName(),layout);

@@ -19,6 +19,7 @@ final class ScheduleWidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
         if defaults.string(forKey: "schedule.v1") != json {
             defaults.set(json, forKey: "schedule.v1")
             WidgetCenter.shared.reloadTimelines(ofKind: "DHBWSchedule")
+            WidgetCenter.shared.reloadTimelines(ofKind: "DHBWScheduleAfter")
         }
         call.resolve()
     }

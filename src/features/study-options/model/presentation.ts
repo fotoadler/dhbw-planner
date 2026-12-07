@@ -1,3 +1,7 @@
+export const STUDY_OPTION_CATEGORIES = [
+  'Wahlpflichtseminare', 'Übungen', 'Studienschwerpunkte', 'Wahlmodule', 'Gruppen', 'Weitere Angebote',
+] as const;
+
 export function sourceLabel(course: string): string {
   const group = course.match(/-+(?:GRUPPE-?|GR-?)(\d+|[A-Z])$/i);
   const lab = course.match(/-G(\d+|[A-Z])$/i);

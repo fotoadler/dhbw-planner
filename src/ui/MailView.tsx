@@ -6,9 +6,10 @@ import { FEEDBACK_EMAIL } from '../lib/projectLinks';
 
 interface Props {
   site: string;
+  nativeNavigation?: boolean;
 }
 
-export function MailView({ site }: Props) {
+export function MailView({ site, nativeNavigation = false }: Props) {
   const siteConfig = siteConfigurationFor(site);
   const provider = mailProviderForSite(site);
   const feedbackHref = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
@@ -37,7 +38,7 @@ export function MailView({ site }: Props) {
         return;
       }
       try {
-        await openEmbeddedMail(webmailUrls[index]);
+        await openEmbeddedMail(webmailUrls[index], nativeNavigation);
       } catch {
         await openFirstAvailable(index + 1);
       }
@@ -49,7 +50,7 @@ export function MailView({ site }: Props) {
       cancelled = true;
       void closeEmbeddedMail();
     };
-  }, [nativeMailView, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
+  }, [nativeMailView, nativeNavigation, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
 
   if (!provider) {
     return (

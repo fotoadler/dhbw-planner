@@ -186,6 +186,15 @@ option {
   padding-top: var(--safe-top);
 }
 
+.app--native-tabs {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
+}
+
+:root[data-planner-ios-fullscreen] .app--native-tabs {
+  padding: var(--planner-content-insets, 0px);
+}
+
 .app__header {
   display: flex;
   align-items: flex-start;
@@ -709,6 +718,42 @@ option {
   color: var(--ink);
 }
 
+.mensa__dieticons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: -2px;
+}
+
+.mensa__dieticon {
+  width: 15px;
+  height: 15px;
+  color: var(--success);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mensa__dietlegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.mensa__dietlegend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .mensa__meta {
   display: flex;
   flex-wrap: wrap;
@@ -1168,6 +1213,13 @@ option {
   border-radius: 18px 18px 0 0;
   box-shadow: 0 -8px 32px rgb(0 0 0 / 16%);
   padding-bottom: var(--safe-bottom);
+}
+
+:root:is([data-planner-ios-fullscreen], [data-planner-android-fullscreen]) .weekdetails {
+  --safe-top: var(--planner-system-top, 0px);
+  --safe-bottom: var(--planner-system-bottom, 0px);
+  padding-left: var(--planner-system-left, 0px);
+  padding-right: var(--planner-system-right, 0px);
 }
 
 .weekdetails__header { flex-shrink: 0; padding: 8px 18px 10px; touch-action: none; cursor: grab; }
@@ -2675,6 +2727,17 @@ option {
   z-index: 9999;
   padding: 16px;
   animation: dialog-fade-in 0.15s ease-out;
+}
+
+:root:is([data-planner-ios-fullscreen], [data-planner-android-fullscreen]) .dialog-backdrop {
+  padding: max(16px, var(--planner-system-top, 0px)) max(16px, var(--planner-system-right, 0px))
+    max(16px, var(--planner-system-bottom, 0px)) max(16px, var(--planner-system-left, 0px));
+}
+
+:root:is([data-planner-ios-fullscreen], [data-planner-android-fullscreen]) .dialog-backdrop > .dialog-card {
+  max-height: min(90dvh, 100%);
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .dialog-card {

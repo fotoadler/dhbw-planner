@@ -2,6 +2,10 @@ import Capacitor
 import UIKit
 import WebKit
 
+public protocol EmbeddedMailAppearanceDelegate: AnyObject {
+    func embeddedMailBackgroundDidChange(_ color: UIColor?)
+}
+
 @objc(EmbeddedMailPlugin)
 public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelegate, WKUIDelegate {
     public let identifier = "EmbeddedMailPlugin"
@@ -12,7 +16,10 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
     ]
 
     private var mailWebView: WKWebView?
-    private var bottomInset: CGFloat = 58
+    private let pageBackground = UIView()
+    private var viewportConstraints: [NSLayoutConstraint] = []
+    private var backgroundObservation: NSKeyValueObservation?
+    private weak var appearanceDelegate: EmbeddedMailAppearanceDelegate?
 
     /// Sicherheitsnetz: Lädt die Seite nie fertig, wird die WebView trotzdem
     /// eingeblendet — sonst bliebe der Ladehinweis der App stehen, obwohl die
@@ -29,12 +36,12 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
             return
         }
 
-        if let requestedInset = call.getDouble("bottomInset"), requestedInset >= 0 {
-            bottomInset = CGFloat(requestedInset)
-        }
+        let requestedInset = call.getDouble("bottomInset") ?? 58
+        let bottomInset = CGFloat(requestedInset.isFinite && requestedInset >= 0 ? requestedInset : 58)
+        let extendsBackground = call.getBool("extendsBackground") == true
 
-        DispatchQueue.main.async {
-            guard let host = self.bridge?.viewController?.view else {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let host = self.bridge?.viewController?.view else {
                 call.reject("Unable to attach embedded mail view")
                 return
             }
@@ -51,7 +58,11 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
                 webView.backgroundColor = .white
                 webView.isOpaque = true
                 webView.isHidden = true
+                webView.scrollView.contentInsetAdjustmentBehavior = .never
                 self.mailWebView = webView
+                self.backgroundObservation = webView.observe(\.underPageBackgroundColor) { [weak self] _, _ in
+                    DispatchQueue.main.async { [weak self] in self?.updatePageBackground() }
+                }
             }
 
             guard let webView = self.mailWebView else {
@@ -59,11 +70,9 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
                 return
             }
 
-            if webView.superview !== host {
-                webView.removeFromSuperview()
-                host.addSubview(webView)
-            }
-            self.position(webView, in: host)
+            self.detachViewport()
+            self.appearanceDelegate = self.bridge?.viewController as? EmbeddedMailAppearanceDelegate
+            self.attach(webView, to: host, bottomInset: bottomInset, extendsBackground: extendsBackground)
 
             // Bis zum ersten gezeichneten Bild bliebe die WebView weiß und würde
             // den Ladehinweis der App verdecken — sie bleibt deshalb verborgen.
@@ -77,13 +86,15 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         DispatchQueue.main.async {
             self.revealWorkItem?.cancel()
             self.revealWorkItem = nil
-            self.mailWebView?.removeFromSuperview()
+            self.mailWebView?.stopLoading()
+            self.detachViewport()
             call.resolve()
         }
     }
 
     private func hideWebView() {
         mailWebView?.isHidden = true
+        pageBackground.isHidden = true
         revealWorkItem?.cancel()
 
         let work = DispatchWorkItem { [weak self] in self?.revealWebView() }
@@ -92,9 +103,16 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
     }
 
     private func revealWebView() {
+        guard let webView = mailWebView, let host = webView.superview else { return }
         revealWorkItem?.cancel()
         revealWorkItem = nil
-        mailWebView?.isHidden = false
+        webView.isHidden = false
+        if pageBackground.superview === host {
+            pageBackground.isHidden = false
+            host.bringSubviewToFront(pageBackground)
+        }
+        host.bringSubviewToFront(webView)
+        updatePageBackground()
     }
 
     // didFinish meldet die fertig geladene Seite. Die Fehlerfälle sind nur
@@ -122,13 +140,46 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         mailWebView?.uiDelegate = nil
     }
 
-    private func position(_ webView: WKWebView, in host: UIView) {
-        let safeTop = host.safeAreaInsets.top
-        let safeBottom = host.safeAreaInsets.bottom
-        let height = max(0, host.bounds.height - safeTop - safeBottom - bottomInset)
-        webView.frame = CGRect(x: 0, y: safeTop, width: host.bounds.width, height: height)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        host.bringSubviewToFront(webView)
+    private func attach(_ webView: WKWebView, to host: UIView, bottomInset: CGFloat, extendsBackground: Bool) {
+        if extendsBackground {
+            // Extend the page color without putting login fields or fixed mail controls underneath the bars.
+            pageBackground.isHidden = true
+            pageBackground.isUserInteractionEnabled = false
+            pageBackground.frame = host.bounds
+            pageBackground.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.addSubview(pageBackground)
+        }
+
+        webView.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(webView)
+        let safe = host.safeAreaLayoutGuide
+        let bottom = webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -bottomInset)
+        bottom.priority = .defaultHigh
+        viewportConstraints = [
+            webView.topAnchor.constraint(equalTo: safe.topAnchor),
+            webView.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+            bottom,
+            webView.bottomAnchor.constraint(lessThanOrEqualTo: host.keyboardLayoutGuide.topAnchor),
+        ]
+        NSLayoutConstraint.activate(viewportConstraints)
+    }
+
+    private func updatePageBackground() {
+        guard pageBackground.superview != nil, !pageBackground.isHidden, let webView = mailWebView else { return }
+        let color = webView.underPageBackgroundColor ?? .white
+        pageBackground.backgroundColor = color
+        appearanceDelegate?.embeddedMailBackgroundDidChange(color)
+    }
+
+    private func detachViewport() {
+        NSLayoutConstraint.deactivate(viewportConstraints)
+        viewportConstraints = []
+        mailWebView?.endEditing(true)
+        mailWebView?.removeFromSuperview()
+        pageBackground.removeFromSuperview()
+        appearanceDelegate?.embeddedMailBackgroundDidChange(nil)
+        appearanceDelegate = nil
     }
 
     public func webView(

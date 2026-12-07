@@ -1,15 +1,16 @@
 import Capacitor
+import EmbeddedMailPlugin
 import UIKit
 
 /**
- * Die App nutzt die systemeigenen Safe Areas statt einer randlosen Darstellung.
- * So bleiben Statusleiste und Home-Indikator sichtbar und der Webinhalt kann
- * auf allen iPhone-Größen nicht unter ihnen verschwinden.
+ * PlannerShellController legt die WebView über das ganze Fenster und hält
+ * bedienbare Inhalte mit den Safe Areas aus den Systemleisten heraus.
  */
-final class ViewController: CAPBridgeViewController {
+final class ViewController: CAPBridgeViewController, EmbeddedMailAppearanceDelegate {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SupporterIconPlugin())
         bridge?.registerPluginInstance(ScheduleWidgetsPlugin())
+        bridge?.registerPluginInstance(NativePlannerUIPlugin())
     }
     override var prefersStatusBarHidden: Bool { false }
 
@@ -18,6 +19,10 @@ final class ViewController: CAPBridgeViewController {
     override var preferredStatusBarStyle: UIStatusBarStyle { .default }
 
     override var prefersHomeIndicatorAutoHidden: Bool { false }
+
+    func embeddedMailBackgroundDidChange(_ color: UIColor?) {
+        (parent as? PlannerShellController)?.updateMailBackground(color)
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()

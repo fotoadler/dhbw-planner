@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PlannerMaterial" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorAccent">@color/colorAccent</item>
+        <item name="android:colorAccent">@color/colorAccent</item>
+        <item name="colorSecondaryContainer">@color/planner_active_tab</item>
+        <item name="colorOnSecondaryContainer">@color/planner_active_tab_content</item>
+        <item name="colorSurface">@color/planner_surface</item>
+        <item name="colorOnSurface">@color/planner_on_surface</item>
+        <item name="colorSurfaceVariant">@color/planner_surface_container</item>
+        <item name="colorOnSurfaceVariant">@color/planner_on_surface_variant</item>
+        <item name="colorSurfaceContainerLow">@color/planner_surface_container</item>
+        <item name="colorSurfaceContainer">@color/planner_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/planner_surface_container</item>
+        <item name="colorSurfaceContainerHighest">@color/planner_surface_container</item>
+    </style>
+    <color name="planner_surface">#FFFFFF</color>
+    <color name="planner_surface_container">#F6F6F6</color>
+    <color name="planner_on_surface">#1B1B1B</color>
+    <color name="planner_on_surface_variant">#535353</color>
+    <color name="planner_active_tab">#F1F1F1</color>
+    <color name="planner_active_tab_content">#A50013</color>
+    <color name="planner_divider">#EAEAEA</color>
+</resources>

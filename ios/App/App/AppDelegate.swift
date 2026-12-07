@@ -54,7 +54,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard scene is UIWindowScene else { return }
-        // UIKit creates the existing Capacitor controller from Main.storyboard.
+        if let content = window?.rootViewController as? ViewController {
+            window?.rootViewController = PlannerShellController(content: content)
+        }
         (UIApplication.shared.delegate as? AppDelegate)?.window = window
         open(connectionOptions.urlContexts)
         for activity in connectionOptions.userActivities {

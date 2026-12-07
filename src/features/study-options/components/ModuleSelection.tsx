@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { groupSource } from '../../../dhbwApi/studyOptions';
 import type { ChoiceOffer } from '../model/offerVariants';
 import { useModuleSelection } from '../hooks/useModuleSelection';
-import { sourceLabel } from '../model/presentation';
+import { sourceLabel, STUDY_OPTION_CATEGORIES } from '../model/presentation';
 import type { ModuleSelectionProps } from '../model/types';
 import { ChoiceRow } from './ChoiceRow';
 
@@ -36,7 +36,7 @@ export function ModuleSelection(props: ModuleSelectionProps) {
       </>}
       {loading && <p className="sheet__note" role="status">Angebote werden geladen …</p>}
       {error && <p className="sheet__note" role="alert">{error} <button type="button" className="sheet__textbtn" onClick={() => void loadOffers()}>Erneut laden</button></p>}
-      {['Wahlpflichtseminare', 'Übungen', 'Studienschwerpunkte', 'Wahlmodule', 'Gruppen', 'Weitere Angebote'].map(category => {
+      {STUDY_OPTION_CATEGORIES.map(category => {
         const values = visibleChoices.filter(m => categoryOf(m) === category);
         const count = choices.filter(m => categoryOf(m) === category && isChosen(m)).length;
         return values.length > 0 && <details className="study-choice__category" key={category} open={query ? true : undefined}>

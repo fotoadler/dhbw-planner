@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="planner_surface">#131313</color>
+    <color name="planner_surface_container">#202020</color>
+    <color name="planner_on_surface">#F0F0F0</color>
+    <color name="planner_on_surface_variant">#BFBFBF</color>
+    <color name="planner_active_tab">#303030</color>
+    <color name="planner_active_tab_content">#FF8995</color>
+    <color name="planner_divider">#333333</color>
+</resources>

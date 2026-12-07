@@ -1,12 +1,14 @@
 package de.dhbw.raplaplan;
 
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.WindowManager;
 import android.webkit.WebView;
 
 import com.getcapacitor.BridgeActivity;
-import androidx.core.content.ContextCompat;
+import androidx.coordinatorlayout.widget.CoordinatorLayout;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -14,8 +16,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import org.json.JSONObject;
 
-public class MainActivity extends BridgeActivity {
+import de.dhbw.capacitor.embeddedmail.EmbeddedMailAppearance;
+
+public class MainActivity extends BridgeActivity implements EmbeddedMailAppearance {
     /**
      * Die Webseite lädt asynchron. Ein einmaliger Push der Insets ginge verloren,
      * wenn er ankommt, bevor die App gerendert hat — deshalb wird der Wert nach
@@ -24,13 +30,20 @@ public class MainActivity extends BridgeActivity {
     private static final long[] PUBLISH_DELAYS_MS = { 400, 1200, 2500 };
 
     private final Runnable publishInsets = this::publishSafeAreaInsets;
+    private PlannerChrome plannerChrome;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SupporterIconPlugin.class);
         registerPlugin(ScheduleWidgetsPlugin.class);
+        registerPlugin(NativePlannerUIPlugin.class);
         super.onCreate(savedInstanceState);
+        configureEdgeToEdge();
         syncSystemBars(getResources().getConfiguration());
+        WebView content = webView();
+        if (content != null && content.getParent() instanceof CoordinatorLayout) {
+            plannerChrome = new PlannerChrome(this, content);
+        }
         observeSafeAreaInsets();
     }
 
@@ -38,6 +51,7 @@ public class MainActivity extends BridgeActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         syncSystemBars(newConfig);
+        if (plannerChrome != null) plannerChrome.refreshConfiguration();
         scheduleSafeAreaPublish();
     }
 
@@ -47,9 +61,29 @@ public class MainActivity extends BridgeActivity {
         scheduleSafeAreaPublish();
     }
 
+    private void configureEdgeToEdge() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams attributes = getWindow().getAttributes();
+            attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(attributes);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
+    }
+
     private void syncSystemBars(Configuration configuration) {
         boolean dark = (configuration.uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
+        setPlannerSystemBars(dark);
+    }
+
+    void setPlannerSystemBars(boolean dark) {
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(
                 getWindow(),
                 getWindow().getDecorView()
@@ -58,8 +92,17 @@ public class MainActivity extends BridgeActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             controller.setAppearanceLightNavigationBars(!dark);
         }
-        getWindow().setStatusBarColor(ContextCompat.getColor(this, R.color.app_background));
-        getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.app_background));
+    }
+
+    @Override
+    public void onEmbeddedMailBackgroundChanged(Integer color) {
+        if (plannerChrome != null) plannerChrome.setMailPageColor(color);
+    }
+
+    boolean renderPlannerUI(JSONObject model, BiConsumer<String, Object> action) {
+        if (plannerChrome == null) return false;
+        plannerChrome.render(model, action);
+        return true;
     }
 
     /**
@@ -105,22 +148,33 @@ public class MainActivity extends BridgeActivity {
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
         );
 
-        // Ohne erzwungenes Edge-to-Edge (Android 14 und älter) liegt die WebView
-        // bereits innerhalb der Leisten. Übergeben wird deshalb nur der Anteil, den
-        // die Leisten die WebView tatsächlich noch überdecken.
+        // Die native Navigation reserviert bereits Platz für die Systemleisten.
+        // Übergeben wird nur der Anteil, der die WebView tatsächlich überdeckt.
         int[] position = new int[2];
         webView.getLocationInWindow(position);
         int gapBelow = Math.max(0, webView.getRootView().getHeight() - (position[1] + webView.getHeight()));
         float top = Math.max(0, bars.top - position[1]);
         float bottom = Math.max(0, bars.bottom - gapBelow);
+        int gapRight = webView.getRootView().getWidth() - position[0] - webView.getWidth();
+        float left = Math.max(0, bars.left - position[0]);
+        float right = Math.max(0, bars.right - gapRight);
 
         float density = getResources().getDisplayMetrics().density;
         String script = String.format(
                 Locale.US,
-                "document.documentElement.style.setProperty('--inset-top','%.2fpx');"
-                        + "document.documentElement.style.setProperty('--inset-bottom','%.2fpx');",
+                "(() => { const root = document.documentElement;"
+                        + "root.dataset.plannerAndroidFullscreen = '';"
+                        + "const top = '%.2fpx', bottom = '%.2fpx';"
+                        + "root.style.setProperty('--inset-top',top);"
+                        + "root.style.setProperty('--inset-bottom',bottom);"
+                        + "root.style.setProperty('--planner-system-top',top);"
+                        + "root.style.setProperty('--planner-system-bottom',bottom);"
+                        + "root.style.setProperty('--planner-system-left','%.2fpx');"
+                        + "root.style.setProperty('--planner-system-right','%.2fpx'); })();",
                 top / density,
-                bottom / density
+                bottom / density,
+                left / density,
+                right / density
         );
         webView.evaluateJavascript(script, null);
     }

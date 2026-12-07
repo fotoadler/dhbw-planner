@@ -174,11 +174,44 @@ describe('kompakte Mensa-Darstellung', () => {
 
     expect(html).toContain('Mensa Ravensburg');
     expect(html).toContain('Mensa Ravensburg Gericht');
+    expect(html).not.toContain('mensa__dietlegend');
     expect(html).toContain('Mittagessen 11:30–13:30');
     expect(html).not.toContain('Essen in Ravensburg');
     expect(html).not.toContain('Seezeit Studierendenwerk Bodensee');
     expect(html).not.toContain('Marienplatz 2');
     expect(html).not.toContain('mensa-ravensburg/');
+  });
+
+  it('zeigt Ernährungs-Icons nur für eindeutig gekennzeichnete Gerichte', () => {
+    const profile = diningProfileForSite('RV');
+    const snapshot = mapApiDiningResponse(profile, [response(11, 'RV', 'Mensa Ravensburg', {
+      mainCourses: [
+        meal(1, 'Gemüsecurry', { diet: ['Vegan'], tags: ['Regional'] }),
+        meal(2, 'Käsespätzle', { labels: ['Vegetarisch', 'Vegetarian'] }),
+        meal(3, 'Vegane Tagessuppe ohne Datenkennzeichnung'),
+        meal(4, 'Tagesmenü', { diet: ['Vegetarisch', 'Fisch / Meeresfrüchte'] }),
+      ],
+    })]);
+    const html = renderToStaticMarkup(createElement(MensaSection, {
+      profile,
+      snapshot,
+      status: 'ready',
+      error: null,
+      selectedDay: '2026-08-10',
+    }));
+    const { body } = new DOMParser().parseFromString(html, 'text/html');
+    const rows = Array.from(body.querySelectorAll('.mensa__item'));
+    const [vegan, vegetarian, unlabelled, mixed] = rows;
+
+    expect(vegan.querySelector('.mensa__meal svg[role=img]')?.getAttribute('aria-label')).toBe('Vegan');
+    expect(vegan.querySelector('.mensa__meal')?.textContent?.trim()).toBe('Gemüsecurry');
+    expect(vegan.querySelector('.mensa__tag')?.textContent).toBe('Regional');
+    expect(vegetarian.querySelectorAll('.mensa__dieticon')).toHaveLength(1);
+    expect(vegetarian.querySelector('.mensa__dieticon')?.getAttribute('aria-label')).toBe('Vegetarisch');
+    expect(unlabelled.querySelector('.mensa__dieticon')).toBeNull();
+    expect(mixed.querySelector('.mensa__dieticon')).toBeNull();
+    expect(Array.from(body.querySelectorAll('.mensa__dietlegend li'), item => item.textContent)).toEqual(['Vegan', 'Vegetarisch']);
+    expect(Array.from(mixed.querySelectorAll('.mensa__tag'), tag => tag.textContent)).toEqual(['Vegetarisch', 'Fisch / Meeresfrüchte']);
   });
 
   it('zeigt Bad Mergentheim kompakt mit dauerhaften Partner-Speiseplanlinks', async () => {

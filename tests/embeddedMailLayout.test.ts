@@ -15,6 +15,10 @@ const androidEmbeddedMailPlugin = readFileSync(
   ),
   'utf8',
 );
+const iosEmbeddedMailPlugin = readFileSync(
+  resolve(process.cwd(), 'plugins/capacitor-embedded-mail/ios/Sources/EmbeddedMailPlugin/EmbeddedMailPlugin.swift'),
+  'utf8',
+);
 
 describe('embedded mail native layout', () => {
   it('berücksichtigt Statusleiste und Display-Cutout', () => {
@@ -42,5 +46,20 @@ describe('embedded mail native layout', () => {
   it('positioniert die WebView nach Layoutwechseln neu', () => {
     expect(androidEmbeddedMailPlugin).toContain('addOnLayoutChangeListener(hostLayoutListener)');
     expect(androidEmbeddedMailPlugin).toContain('removeOnLayoutChangeListener(hostLayoutListener)');
+  });
+});
+
+describe('embedded mail on iOS', () => {
+  it('uses the live safe area and keyboard for the web page viewport', () => {
+    expect(iosEmbeddedMailPlugin).toContain('host.safeAreaLayoutGuide');
+    expect(iosEmbeddedMailPlugin).toContain('webView.topAnchor.constraint(equalTo: safe.topAnchor)');
+    expect(iosEmbeddedMailPlugin).toContain('webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor');
+    expect(iosEmbeddedMailPlugin).toContain('lessThanOrEqualTo: host.keyboardLayoutGuide.topAnchor');
+  });
+
+  it('extends the loaded page color separately from the safe viewport', () => {
+    expect(iosEmbeddedMailPlugin).toContain('pageBackground.frame = host.bounds');
+    expect(iosEmbeddedMailPlugin).toContain('pageBackground.isUserInteractionEnabled = false');
+    expect(iosEmbeddedMailPlugin).toContain('webView.underPageBackgroundColor');
   });
 });

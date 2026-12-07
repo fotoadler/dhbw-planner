@@ -1,8 +1,6 @@
 package de.dhbw.capacitor.embeddedmail;
 
-import android.content.Intent;
 import android.graphics.Color;
-import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -33,7 +31,21 @@ public class EmbeddedMailPlugin extends Plugin {
      */
     private static final long REVEAL_TIMEOUT_MS = 8000;
 
+    // Composite the document and body colors over the WebView's white backing.
+    private static final String PAGE_BACKGROUND = "(() => {"
+        + "const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;"
+        + "const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1, 1);"
+        + "for (const element of [document.documentElement, document.body]) {"
+        + "  if (!element) continue;"
+        + "  ctx.fillStyle = getComputedStyle(element).backgroundColor; ctx.fillRect(0, 0, 1, 1);"
+        + "}"
+        + "const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;"
+        + "return r * 65536 + g * 256 + b;"
+        + "})()";
+
     private WebView mailWebView;
+    private boolean extendsBackground;
+    private int appearanceRequest;
     private int bottomInsetDp = DEFAULT_BOTTOM_INSET_DP;
 
     private final Runnable revealTimeout = this::revealWebView;
@@ -64,6 +76,10 @@ public class EmbeddedMailPlugin extends Plugin {
                 return;
             }
 
+            extendsBackground = Boolean.TRUE.equals(call.getBoolean("extendsBackground", false));
+            appearanceRequest++;
+            publishBackground(null);
+
             if (mailWebView == null) {
                 mailWebView = createWebView();
             }
@@ -72,7 +88,9 @@ public class EmbeddedMailPlugin extends Plugin {
                 if (mailWebView.getParent() instanceof ViewGroup) {
                     ((ViewGroup) mailWebView.getParent()).removeView(mailWebView);
                 }
-                host.addView(mailWebView);
+                host.addView(mailWebView, new CoordinatorLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                ));
             }
 
             // Rotation, Split-Screen oder eine eingeblendete Tastatur ändern die
@@ -95,11 +113,19 @@ public class EmbeddedMailPlugin extends Plugin {
     @PluginMethod
     public void close(PluginCall call) {
         getActivity().runOnUiThread(() -> {
+            appearanceRequest++;
+            extendsBackground = false;
+            publishBackground(null);
             if (mailWebView != null) {
                 mailWebView.removeCallbacks(revealTimeout);
                 if (mailWebView.getParent() instanceof ViewGroup) {
                     ViewGroup host = (ViewGroup) mailWebView.getParent();
                     host.removeOnLayoutChangeListener(hostLayoutListener);
+                    if (mailWebView.hasFocus()) {
+                        var controller = ViewCompat.getWindowInsetsController(mailWebView);
+                        if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
+                        mailWebView.clearFocus();
+                    }
                     host.removeView(mailWebView);
                 }
             }
@@ -143,10 +169,30 @@ public class EmbeddedMailPlugin extends Plugin {
     }
 
     private void revealWebView() {
-        if (mailWebView == null) return;
+        if (mailWebView == null || mailWebView.getParent() == null) return;
         mailWebView.removeCallbacks(revealTimeout);
         if (mailWebView.getVisibility() != View.VISIBLE) {
             mailWebView.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void readPageBackground(WebView view, String url) {
+        if (!extendsBackground || view.getParent() == null || url == null || !url.equals(view.getUrl())) return;
+        int request = ++appearanceRequest;
+        view.evaluateJavascript(PAGE_BACKGROUND, value -> {
+            if (request != appearanceRequest || !url.equals(view.getUrl()) || "null".equals(value)) return;
+            try {
+                int rgb = Integer.parseInt(value);
+                publishBackground(0xff000000 | rgb);
+            } catch (NumberFormatException ignored) {
+                // The page may have navigated before JavaScript ran.
+            }
+        });
+    }
+
+    private void publishBackground(Integer color) {
+        if (getActivity() instanceof EmbeddedMailAppearance) {
+            ((EmbeddedMailAppearance) getActivity()).onEmbeddedMailBackgroundChanged(color);
         }
     }
 
@@ -172,6 +218,7 @@ public class EmbeddedMailPlugin extends Plugin {
             // Zeitgrenze sind Rückfallebenen, damit nichts unsichtbar hängt.
             @Override
             public void onPageFinished(WebView webView, String url) {
+                readPageBackground(webView, url);
                 revealWebView();
             }
 
@@ -241,11 +288,8 @@ public class EmbeddedMailPlugin extends Plugin {
         // erbt deshalb nicht deren CSS-safe-area-insets.
         //
         // getRootWindowInsets() meldet die Insets des Fensters unabhängig davon, ob
-        // das DecorView sie bereits verrechnet hat. Erzwungenes Edge-to-Edge gilt
-        // aber erst ab Android 15; auf älteren Systemen beginnt der Host bereits
-        // unterhalb der Statusleiste und endet oberhalb der Navigationsleiste. Ein
-        // ungeprüfter Rand wäre dort ein zweiter, sichtbarer Abstand. Deshalb wird
-        // nur der Anteil ergänzt, den der Host tatsächlich noch überdeckt.
+        // die native App-Navigation sie bereits verrechnet hat. Deshalb wird nur
+        // der Anteil ergänzt, der den Host tatsächlich noch überdeckt.
         int[] hostPosition = new int[2];
         host.getLocationInWindow(hostPosition);
         int gapAboveHost = hostPosition[1];

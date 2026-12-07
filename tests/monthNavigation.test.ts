@@ -4,18 +4,38 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { DEFAULT_SETTINGS } from '../src/store/preferences';
 import { monthWeekKeys } from '../src/ui/monthLayout';
+import type { NativePlannerAction } from '../src/ui/useNativePlannerUI';
+import type { ScheduleModule } from '../src/schedule/modules';
 import type { ScheduleEntry } from '../src/types';
 
 const { ensureWeek, applySettings } = vi.hoisted(() => ({ ensureWeek: vi.fn(), applySettings: vi.fn() }));
-const scheduleState = vi.hoisted(() => ({ entries: [] as ScheduleEntry[], allEntries: undefined as ScheduleEntry[] | undefined }));
+const scheduleState = vi.hoisted(() => ({
+  entries: [] as ScheduleEntry[], allEntries: undefined as ScheduleEntry[] | undefined,
+  modules: [] as ScheduleModule[],
+}));
 const backHandler = vi.hoisted(() => ({ current: undefined as (() => boolean) | undefined }));
+const nativePlanner = vi.hoisted(() => ({
+  render: vi.fn(async (_options: { model: string }) => {}),
+  addListener: vi.fn(async (_event: string, _listener: (event: NativePlannerAction) => void) => ({ remove: async () => {} })),
+}));
+vi.mock('@capacitor/core', async (importOriginal) => {
+  const core = await importOriginal<typeof import('@capacitor/core')>();
+  return {
+    ...core,
+    registerPlugin: (name: string, implementations?: Parameters<typeof core.registerPlugin>[1]) =>
+      name === 'NativePlannerUI' ? nativePlanner : core.registerPlugin(name, implementations),
+  };
+});
 vi.mock('../src/ui/useSchedule', () => ({ useSchedule: () => ({
   settings: { ...DEFAULT_SETTINGS, rapla: { baseUrl: 'https://example.test', user: 'test', file: 'test' }, mensaEnabled: false },
-  entries: scheduleState.entries, allEntries: scheduleState.allEntries ?? scheduleState.entries, availableModules: [], updatedAt: null, refreshing: false, offline: false, isReviewDemo: false,
+  entries: scheduleState.entries, allEntries: scheduleState.allEntries ?? scheduleState.entries, availableModules: scheduleState.modules, updatedAt: null, refreshing: false, offline: false, isReviewDemo: false,
   ensureWeek, applySettings, refresh: vi.fn(),
 }) }));
 vi.mock('../src/ui/useMensa', () => ({ useMensa: () => ({}) }));
-vi.mock('../src/ui/useDualis', () => ({ useDualis: () => ({ loginState: 'logged-out', isReviewDemo: false }) }));
+vi.mock('../src/ui/useDualis', () => ({ useDualis: () => ({
+  loginState: 'logged-out', isReviewDemo: false,
+  prefs: { username: '', rememberUsername: false, rememberCredentials: false },
+}) }));
 vi.mock('../src/ui/useBackButton', () => ({ useBackButton: (handler: () => boolean) => { backHandler.current = handler; } }));
 import { App } from '../src/ui/App';
 
@@ -28,6 +48,7 @@ beforeEach(() => {
   ensureWeek.mockReset(); applySettings.mockReset();
   scheduleState.entries = [];
   scheduleState.allEntries = undefined;
+  scheduleState.modules = [];
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div'); container.id = 'root'; document.body.append(container);
   root = createRoot(container);
@@ -133,6 +154,122 @@ describe('Monatsnavigation in der App', () => {
     expect([...select.options].map((option) => option.value)).toEqual(['day', 'week', 'month']);
     act(() => { select.value = 'month'; select.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ defaultCalendarView: 'month' }));
+  });
+
+  it.each(['ios', 'android'])('wechselt auf %s über die Tab-Leiste und speichert über den gemeinsamen App-Ablauf', async (platformName) => {
+    const platform = vi.spyOn(Capacitor, 'getPlatform').mockReturnValue(platformName);
+    const available = Capacitor.isPluginAvailable;
+    const plugins = vi.spyOn(Capacitor, 'isPluginAvailable').mockImplementation((name) =>
+      name === 'NativePlannerUI' || available(name));
+    const scrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    try {
+      await act(async () => root.render(createElement(App, { key: platformName })));
+      const send = nativePlanner.addListener.mock.lastCall![1];
+      const snapshot = () => JSON.parse(nativePlanner.render.mock.lastCall![0].model);
+      expect(container.querySelector('.tabbar')).toBeNull();
+      expect(snapshot().tabs).toMatchObject({ selected: 'calendar', visible: true });
+      await act(async () => send({ action: 'tab', value: 'dualis' }));
+      expect(snapshot().header.title).toBe('Dualis');
+      await act(async () => send({ action: 'openSettings' }));
+      expect(snapshot().settings).toMatchObject({ calendarView: 'week', morningEnabled: true });
+      await act(async () => send({ action: 'morningEnabled', value: false }));
+      expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ morningEnabled: false }));
+      await act(async () => send({ action: 'defaultCalendarView', value: 'month' }));
+      expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ defaultCalendarView: 'month' }));
+      if (platformName === 'ios') {
+        const fieldActions = [
+          { action: 'themeMode', value: 'dark' },
+          { action: 'morningTime', value: '08:25' },
+          { action: 'liveEnabled', value: false },
+          { action: 'reminderEnabled', value: false },
+          { action: 'reminderMinutes', value: 25 },
+          { action: 'mensa', value: 'RV' },
+        ];
+        for (const event of fieldActions) {
+          await act(async () => send(event));
+          expect(applySettings).toHaveBeenLastCalledWith(expect.objectContaining({ [event.action]: event.value }));
+        }
+        expect(applySettings).toHaveBeenLastCalledWith(expect.objectContaining({ mensaEnabled: true }));
+        const raplaLink = 'https://rapla.dhbw.de/rapla/calendar?user=neuer-kurs&file=plan';
+        await act(async () => send({ action: 'raplaLink', value: raplaLink }));
+        expect(applySettings).toHaveBeenLastCalledWith(expect.objectContaining({ raplaLink }));
+        const elective = 'WPM-A: IT-Sicherheit';
+        const common = 'Mathematik';
+        scheduleState.modules = [elective, common].map(label => ({ key: label, label }));
+        const savedBeforeModules = applySettings.mock.calls.length;
+        await act(async () => send({ action: 'modules' }));
+        expect(snapshot().header.title).toBe('Module und Wahlkurse');
+        expect(snapshot().settings).toBeTruthy();
+        expect(container.querySelector('.settings-page')).toBeNull();
+        expect(snapshot().modules.categories[0]).toMatchObject({
+          title: 'Wahlmodule', selected: 1,
+          rows: [{ id: elective, title: 'IT-Sicherheit', checked: true }],
+        });
+        await act(async () => send({ action: 'moduleSearch', value: 'kein Treffer' }));
+        expect(snapshot().modules.noMatches).toBe(true);
+        await act(async () => send({ action: 'moduleSearch', value: '' }));
+        await act(async () => send({ action: 'moduleDeselect', value: elective }));
+        expect(snapshot().modules.selectedCount).toBe(0);
+        await act(async () => send({ action: 'moduleDiscard' }));
+        expect(snapshot().modules.selectedCount).toBe(1);
+        expect(snapshot().modules.showActions).toBe(false);
+        await act(async () => send({ action: 'moduleDeselect', value: elective }));
+        await act(async () => send({ action: 'moduleExclude', value: common }));
+        expect(applySettings).toHaveBeenCalledTimes(savedBeforeModules);
+        await act(async () => send({ action: 'moduleSave' }));
+        expect(applySettings).toHaveBeenLastCalledWith(expect.objectContaining({
+          hiddenModules: expect.arrayContaining([elective, common]),
+        }));
+        await act(async () => send({ action: 'headerBack' }));
+        expect(snapshot().modules).toBeNull();
+        expect(snapshot().settings).toBeTruthy();
+        const settingsBeforePreview = snapshot().settings;
+        for (const [action, title, closeTarget] of [
+          ['supportWidgets', 'Stundenplan-Widgets', '[aria-label="Vorschau schließen"]'],
+          ['supportIcon', 'Dein App-Symbol in Gold', '.dialog-btn--secondary'],
+        ]) {
+          await act(async () => send({ action }));
+          expect(snapshot().settings).toEqual(settingsBeforePreview);
+          expect(snapshot().settingsPreviewVisible).toBe(true);
+          expect(snapshot().header.title).toBe('Einstellungen');
+          expect(document.querySelector('.support-preview h3')?.textContent).toBe(title);
+          await act(async () => document.querySelector<HTMLButtonElement>(`.support-preview ${closeTarget}`)!.click());
+          expect(document.querySelector('.support-preview')).toBeNull();
+          expect(container.querySelector('.support-settings')).toBeNull();
+          expect(snapshot().settingsPreviewVisible).toBe(false);
+          expect(snapshot().settings).toEqual(settingsBeforePreview);
+        }
+        await act(async () => send({ action: 'support' }));
+        expect(document.querySelector('.support-dialog')).toBeTruthy();
+        expect(snapshot().settings).toBeNull();
+        await act(async () => { backHandler.current!(); });
+        expect(document.querySelector('.support-dialog')).toBeNull();
+        expect(snapshot().settings).toBeTruthy();
+      } else {
+        await act(async () => send({ action: 'supportDetails' }));
+        const benefits = container.querySelectorAll<HTMLButtonElement>('.support-gold-benefit');
+        for (const benefit of benefits) {
+          await act(async () => benefit.click());
+          expect(document.querySelector('.support-preview')).toBeTruthy();
+          expect(snapshot().tabs.blocked).toBe(true);
+          await act(async () => expect(backHandler.current!()).toBe(true));
+          expect(document.querySelector('.support-preview')).toBeNull();
+          expect(snapshot().tabs.blocked).toBe(false);
+          expect(container.querySelector('.support-settings')).toBeTruthy();
+        }
+        await act(async () => send({ action: 'headerBack' }));
+        expect(snapshot().settings).toBeTruthy();
+      }
+      await act(async () => send({ action: 'closeSettings' }));
+      expect(snapshot().settings).toBeNull();
+      expect(snapshot().tabs.selected).toBe('calendar');
+      expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = scrollIntoView;
+      plugins.mockRestore();
+      platform.mockRestore();
+    }
   });
 
   it('öffnet vom nativen Teilen-Button die Erklärung im Kalender und bietet keinen ICS-Export an', () => {

@@ -176,6 +176,7 @@ function DayMenu({ day, nextDay }: { day: DiningDay | undefined; nextDay: Dining
   }
 
   const groups = groupMeals(day.meals);
+  const legendDiets = new Set(day.meals.flatMap((meal) => [...getDietIcons(meal.dietaryLabels)]));
   return (
     <>
       {day.status === 'partial' && (
@@ -187,11 +188,52 @@ function DayMenu({ day, nextDay }: { day: DiningDay | undefined; nextDay: Dining
           {meals.map((meal) => <MealRow key={meal.id} meal={meal} />)}
         </section>
       ))}
+      {legendDiets.size > 0 && (
+        <ul className="mensa__dietlegend" aria-label="Legende der Speiseplan-Symbole">
+          {Array.from(legendDiets, (diet) => (
+            <li key={diet}><DietIcon diet={diet} decorative />{diet}</li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
 
+type PlantDiet = 'Vegan' | 'Vegetarisch';
+
+const PLANT_DIETS = new Map<string, PlantDiet>([
+  ['vegan', 'Vegan'],
+  ['vegetarisch', 'Vegetarisch'],
+  ['vegetarian', 'Vegetarisch'],
+]);
+
+const MEAT_OR_FISH_LABELS = new Set([
+  'fleisch', 'fleischhaltig', 'schwein', 'schweinefleisch', 'rind', 'rindfleisch',
+  'rind/kalb', 'kalb', 'kalbfleisch', 'geflügel', 'hähnchen', 'pute', 'lamm',
+  'wild', 'fisch', 'fisch/meeresfrüchte', 'meeresfrüchte',
+]);
+
+function getDietIcons(labels: string[]): Set<PlantDiet> {
+  const normalizedLabels = labels.map((label) => label.trim().toLowerCase());
+  const diets = new Set<PlantDiet>();
+  // A single menu row can combine several options. Keep mixed source labels together.
+  if (normalizedLabels.some((label) => MEAT_OR_FISH_LABELS.has(label.replace(/\s*\/\s*/g, '/')))) {
+    return diets;
+  }
+  for (const label of normalizedLabels) {
+    const diet = PLANT_DIETS.get(label);
+    if (diet) diets.add(diet);
+  }
+  return diets;
+}
+
 function MealRow({ meal }: { meal: DiningMeal }) {
+  const dietIcons = getDietIcons(meal.dietaryLabels);
+  const textLabels = meal.dietaryLabels.filter((label) => {
+    const diet = PLANT_DIETS.get(label.trim().toLowerCase());
+    return !diet || !dietIcons.has(diet);
+  });
+
   const hasDetails = Boolean(
     meal.englishTitle || meal.prices.employee !== undefined || meal.prices.guest !== undefined ||
     meal.allergens.length > 0 || meal.additives.length > 0 || meal.co2Grams !== undefined,
@@ -199,15 +241,22 @@ function MealRow({ meal }: { meal: DiningMeal }) {
   return (
     <article className="mensa__item">
       <div className="mensa__mealrow">
-        <p className="mensa__meal">{meal.title}</p>
+        <p className="mensa__meal">
+          {meal.title}
+          {dietIcons.size > 0 && (
+            <>{' '}<span className="mensa__dieticons">
+              {Array.from(dietIcons, (diet) => <DietIcon key={diet} diet={diet} />)}
+            </span></>
+          )}
+        </p>
         {meal.prices.student !== undefined && (
           <span className="mensa__price">
             {formatPrice(meal.prices.student)}{meal.priceUnit === 'per-100g' ? '/100 g' : ''}
           </span>
         )}
       </div>
-      {meal.dietaryLabels.length > 0 && (
-        <p className="mensa__meta">{meal.dietaryLabels.map((label) => <span className="mensa__tag" key={label}>{label}</span>)}</p>
+      {textLabels.length > 0 && (
+        <p className="mensa__meta">{textLabels.map((label) => <span className="mensa__tag" key={label}>{label}</span>)}</p>
       )}
       {hasDetails && (
         <details className="mensa__details">
@@ -221,6 +270,24 @@ function MealRow({ meal }: { meal: DiningMeal }) {
         </details>
       )}
     </article>
+  );
+}
+
+function DietIcon({ diet, decorative = false }: { diet: PlantDiet; decorative?: boolean }) {
+  return (
+    <svg
+      className="mensa__dieticon"
+      viewBox="0 0 16 16"
+      role={decorative ? undefined : 'img'}
+      aria-label={decorative ? undefined : diet}
+      aria-hidden={decorative || undefined}
+    >
+      {diet === 'Vegan' ? (
+        <path d="M8 13.5V7.8m0 1.4C4.8 9.2 2.5 7.3 2.5 4c3.4 0 5.5 1.9 5.5 5.2Zm0-.8c0-3.2 2.1-5.1 5.5-5.1 0 3.3-2.3 5.1-5.5 5.1Z" />
+      ) : (
+        <path d="M3 13.5 10 6M4.6 11.8C1.8 6.6 6 3.5 12.9 3.1c.3 6.5-3.3 10.1-8.3 8.7Z" />
+      )}
+    </svg>
   );
 }
 

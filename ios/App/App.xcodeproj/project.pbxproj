@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7396AA001981431100000012 /* PlannerSettingsForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7396AA001981431100000002 /* PlannerSettingsForm.swift */; };
+		7396AA001981431100000013 /* PlannerModulesForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7396AA001981431100000003 /* PlannerModulesForm.swift */; };
+		7396AA001981431100000011 /* NativePlannerUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7396AA001981431100000001 /* NativePlannerUI.swift */; };
 		152A65F458D73D58D7E81C16 /* CourseLiveActivityWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BA717A1B3F4AEAA63E544A8E /* CourseLiveActivityWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2045023AC4B0B25AFE0AE12F /* DHBWPlannerWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = CE8C499060A94A692E00EE95 /* DHBWPlannerWatch.app */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -97,6 +100,9 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		7396AA001981431100000002 /* PlannerSettingsForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerSettingsForm.swift; sourceTree = "<group>"; };
+		7396AA001981431100000003 /* PlannerModulesForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerModulesForm.swift; sourceTree = "<group>"; };
+		7396AA001981431100000001 /* NativePlannerUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePlannerUI.swift; sourceTree = "<group>"; };
 		003E64B4627CDEA14A31D654 /* WatchComplication.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchComplication.swift; sourceTree = "<group>"; };
 		24D5E5C9AB5E86489AF1F58A /* DHBWPlannerWatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DHBWPlannerWatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -215,6 +221,9 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A11C0DE01707202600000002 /* ViewController.swift */,
+				7396AA001981431100000002 /* PlannerSettingsForm.swift */,
+				7396AA001981431100000003 /* PlannerModulesForm.swift */,
+				7396AA001981431100000001 /* NativePlannerUI.swift */,
 				A11C0DE02110202600000002 /* SupporterIconPlugin.swift */,
 				A11C0DE02110202600000012 /* ScheduleWidgetsPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -494,6 +503,9 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A11C0DE01707202600000001 /* ViewController.swift in Sources */,
+				7396AA001981431100000012 /* PlannerSettingsForm.swift in Sources */,
+				7396AA001981431100000013 /* PlannerModulesForm.swift in Sources */,
+				7396AA001981431100000011 /* NativePlannerUI.swift in Sources */,
 				A11C0DE02110202600000001 /* SupporterIconPlugin.swift in Sources */,
 				A11C0DE02110202600000011 /* ScheduleWidgetsPlugin.swift in Sources */,
 			);

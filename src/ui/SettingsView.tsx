@@ -8,13 +8,10 @@ import { useState } from 'react';
 import { ModuleSelection } from '../features/study-options';
 import type { ScheduleEntry } from '../types';
 import { AppSettings } from '../store/preferences';
-import { parseRaplaLink } from '../rapla/client';
-import { API_MENSA_OPTIONS, Mensa, mensaLabel } from '../seezeit/types';
 import { ScheduleModule } from '../schedule/modules';
-import { isThemeMode, type ThemeMode } from '../lib/theme';
-import { FEEDBACK_EMAIL, PROJECT_REPOSITORY_URL, PRIVACY_POLICY_URL } from '../lib/projectLinks';
 import { selectionHaptic } from '../lib/haptics';
 import { SupportSettingsSection, SupporterOptions } from '../support';
+import { CALENDAR_VIEW_OPTIONS, mensaOptions, mensaValue, settingsLinks, settingsPatch, THEME_OPTIONS } from './settingsControls';
 
 interface Props {
   settings: AppSettings;
@@ -22,6 +19,7 @@ interface Props {
   updatedAt: Date | null;
   scheduleEntries?: ScheduleEntry[];
   openModules?: boolean;
+  scope?: 'all' | 'modules' | 'support';
   onChange: (next: AppSettings) => void;
   onClose?: () => void;
   onChangeSource?: () => void;
@@ -30,35 +28,22 @@ interface Props {
   onSupportRestored?: () => Promise<void>;
 }
 
-export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules }: Props) {
+export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules, scope = 'all' }: Props) {
   const [link, setLink] = useState(settings.raplaLink);
   const [linkError, setLinkError] = useState(false);
-
-
-  const saveLink = () => {
-    const config = parseRaplaLink(link);
-    if (!config) {
-      setLinkError(true);
-      return;
-    }
-    setLinkError(false);
-    onChange({
-      ...settings,
-      raplaLink: link.trim(),
-      rapla: config,
-      scheduleSource: 'rapla',
-      apiSelection: null,
-      mensaAuto: false,
-      hiddenModules: [],
-    });
+  const set = (key: string, value: unknown) => {
+    const patch = settingsPatch(settings, key, value);
+    if (patch) onChange({ ...settings, ...patch });
+    return Boolean(patch);
   };
+  const saveLink = () => setLinkError(!set('raplaLink', link));
+  const moduleSelection = (
+    <ModuleSelection key={settings.apiSelection?.course ?? settings.raplaLink} settings={settings}
+      modules={availableModules} entries={scheduleEntries} initiallyOpen={openModules || scope === 'modules'} onChange={onChange} />
+  );
 
-  const set = (patch: Partial<AppSettings>) => onChange({ ...settings, ...patch });
-  const feedbackHref = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
-    'DHBW Planner – App-Feedback',
-  )}&body=${encodeURIComponent(
-    'Hallo Christian,\n\nmein Feedback zur DHBW Planner App:\n\n',
-  )}`;
+  if (scope === 'modules') return <div className="settings-page"><section className="settings-block">{moduleSelection}</section></div>;
+  if (scope === 'support') return <div className="settings-page">{onSupport && <SupportSettingsSection onSupport={onSupport} goldUnlocked={goldUnlocked} />}</div>;
 
   return (
     <div className="settings-page">
@@ -114,8 +99,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
         )}
 
         <section className="settings-block">
-          <ModuleSelection key={settings.apiSelection?.course ?? settings.raplaLink} settings={settings} modules={availableModules}
-            entries={scheduleEntries} initiallyOpen={openModules} onChange={onChange} />
+          {moduleSelection}
         </section>
 
         {updatedAt && (
@@ -139,14 +123,9 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
               className="sheet__theme-select"
               value={settings.themeMode}
               aria-label="Darstellung auswählen"
-              onChange={(event) => {
-                const value = event.target.value;
-                if (isThemeMode(value)) set({ themeMode: value as ThemeMode });
-              }}
+              onChange={(event) => set('themeMode', event.target.value)}
             >
-              <option value="auto">Automatisch</option>
-              <option value="light">Hell</option>
-              <option value="dark">Dunkel</option>
+              {THEME_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </div>
         </section>
@@ -160,14 +139,11 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
               value={settings.defaultCalendarView}
               aria-label="Standardansicht auswählen"
               onChange={(event) => {
-                const value = event.target.value;
                 selectionHaptic();
-                if (value === 'day' || value === 'week' || value === 'month') set({ defaultCalendarView: value });
+                set('defaultCalendarView', event.target.value);
               }}
             >
-              <option value="day">Tagesansicht</option>
-              <option value="week">Wochenansicht</option>
-              <option value="month">Monatsansicht</option>
+              {CALENDAR_VIEW_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </div>
         </section>
@@ -177,29 +153,13 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
             <span>Mensa-Speiseplan</span>
             <select
               aria-label="Mensa-Speiseplan"
-              value={settings.mensaEnabled ? settings.mensaAuto && settings.apiSelection ? 'auto' : settings.mensa : 'off'}
-              onChange={(e) => {
-                const value = e.target.value;
+              value={mensaValue(settings)}
+              onChange={(event) => {
                 selectionHaptic();
-                if (value === 'off') set({ mensaEnabled: false });
-                else if (value === 'auto' && settings.apiSelection) {
-                  set({ mensaEnabled: true, mensaAuto: true, mensa: settings.apiSelection.site });
-                } else {
-                  set({ mensaEnabled: true, mensaAuto: false, mensa: value as Mensa });
-                }
+                set('mensa', event.target.value);
               }}
             >
-              <option value="off">Aus</option>
-              {settings.apiSelection && (
-                <option value="auto">Automatisch · {mensaLabel(settings.apiSelection.site)}</option>
-              )}
-              {[
-                ...(settings.mensa === 'ravensburg' ? [{ value: 'ravensburg', label: 'Ravensburg' }] : []),
-                ...(settings.mensa === 'friedrichshafen' ? [{ value: 'friedrichshafen', label: 'Friedrichshafen' }] : []),
-                ...API_MENSA_OPTIONS,
-              ].filter((option, index, all) => all.findIndex((item) => item.value === option.value) === index).map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
+              {mensaOptions(settings).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select>
           </div>
         </section>
@@ -217,7 +177,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
               role="switch"
               id="setting-morning"
               checked={settings.morningEnabled}
-              onChange={(e) => set({ morningEnabled: e.target.checked })}
+              onChange={(e) => set('morningEnabled', e.target.checked)}
             />
           </div>
           {settings.morningEnabled && (
@@ -227,7 +187,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
                 id="setting-morning-time"
                 type="time"
                 value={settings.morningTime}
-                onChange={(e) => set({ morningTime: e.target.value || '07:00' })}
+                onChange={(e) => set('morningTime', e.target.value)}
               />
             </div>
           )}
@@ -239,7 +199,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
               role="switch"
               id="setting-live"
               checked={settings.liveEnabled}
-              onChange={(e) => set({ liveEnabled: e.target.checked })}
+              onChange={(e) => set('liveEnabled', e.target.checked)}
             />
           </div>
 
@@ -250,7 +210,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
               role="switch"
               id="setting-reminder"
               checked={settings.reminderEnabled}
-              onChange={(e) => set({ reminderEnabled: e.target.checked })}
+              onChange={(e) => set('reminderEnabled', e.target.checked)}
             />
           </div>
           {settings.reminderEnabled && (
@@ -262,7 +222,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
                 min={1}
                 max={120}
                 value={settings.reminderMinutes}
-                onChange={(e) => set({ reminderMinutes: Math.max(1, Number(e.target.value) || 15) })}
+                onChange={(e) => set('reminderMinutes', e.target.value)}
               />
             </div>
           )}
@@ -277,23 +237,23 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
         <section className="sheet__section sheet__feedback">
           <span>App-Feedback</span>
           <p className="sheet__note">Ideen, Fehler oder Hinweise direkt an den Entwickler senden.</p>
-          <a className="setup__button sheet__feedback-button" href={feedbackHref}>
+          <a className="setup__button sheet__feedback-button" href={settingsLinks.feedback}>
             Feedback senden <span aria-hidden="true">✉</span>
           </a>
           <div className="sheet__opensource">
             <p>DHBW Planner ist Open Source – schau dir den Code an oder entwickle mit.</p>
             <a
               className="setup__button sheet__feedback-button sheet__opensource-button"
-              href={PROJECT_REPOSITORY_URL}
+              href={settingsLinks.github}
               target="_blank"
               rel="noreferrer"
             >
               Projekt auf GitHub öffnen <span aria-hidden="true">↗</span>
             </a>
-            <p className="sheet__support"><a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer">Datenschutz</a></p>
+            <p className="sheet__support"><a href={settingsLinks.privacy} target="_blank" rel="noreferrer">Datenschutz</a></p>
             <p className="sheet__support">
               Mit freundlicher Unterstützung von{' '}
-              <a href="https://dhbw.app/" target="_blank" rel="noreferrer">dhbw.app</a>
+              <a href={settingsLinks.partner} target="_blank" rel="noreferrer">dhbw.app</a>
             </p>
           </div>
         </section>

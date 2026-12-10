@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { closeEmbeddedMail, isEmbeddedMailAvailable, openEmbeddedMail } from '../mail/embedded';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { closeEmbeddedMail, isEmbeddedMailAvailable, moveEmbeddedMail, openEmbeddedMail } from '../mail/embedded';
 import { mailProviderForSite } from '../mail/providers';
 import { siteConfigurationFor } from '../dhbw/siteConfiguration';
 import { FEEDBACK_EMAIL } from '../lib/projectLinks';
@@ -7,9 +7,11 @@ import { FEEDBACK_EMAIL } from '../lib/projectLinks';
 interface Props {
   site: string;
   nativeNavigation?: boolean;
+  active: boolean;
+  prepare: boolean;
 }
 
-export function MailView({ site, nativeNavigation = false }: Props) {
+export function MailView({ site, nativeNavigation = false, active, prepare }: Props) {
   const siteConfig = siteConfigurationFor(site);
   const provider = mailProviderForSite(site);
   const feedbackHref = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
@@ -20,14 +22,20 @@ export function MailView({ site, nativeNavigation = false }: Props) {
   const helpHref = siteConfig.mailSupport?.href ?? feedbackHref;
   const helpLabel = siteConfig.mailSupport?.label ?? 'Informationen senden';
   const nativeMailView = isEmbeddedMailAvailable();
+  const [requested, setRequested] = useState(prepare);
   const [nativeOpenFailed, setNativeOpenFailed] = useState(false);
   const webmailUrls = useMemo(
     () => (provider ? [provider.webmailUrl, ...(provider.fallbackUrls ?? [])] : []),
     [provider?.fallbackUrls, provider?.webmailUrl],
   );
 
+  useEffect(() => { if (prepare) setRequested(true); }, [prepare]);
+  useLayoutEffect(() => {
+    if (provider && nativeMailView) moveEmbeddedMail(active ? 0 : 1, active);
+  }, [active, nativeMailView, provider]);
+
   useEffect(() => {
-    if (!provider || !nativeMailView) return;
+    if (!requested || !provider || !nativeMailView) return;
 
     setNativeOpenFailed(false);
     let cancelled = false;
@@ -50,7 +58,7 @@ export function MailView({ site, nativeNavigation = false }: Props) {
       cancelled = true;
       void closeEmbeddedMail();
     };
-  }, [nativeMailView, nativeNavigation, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
+  }, [requested, nativeMailView, nativeNavigation, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
 
   if (!provider) {
     return (

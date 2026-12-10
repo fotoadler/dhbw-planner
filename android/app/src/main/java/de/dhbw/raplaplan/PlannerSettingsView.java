@@ -94,6 +94,7 @@ final class PlannerSettingsView extends NestedScrollView {
         choice(general, "Design", "themeMode", "theme", "themeOptions");
         choice(general, "Kalenderstart", "defaultCalendarView", "calendarView", "calendarOptions");
         choice(general, "Mensa-Speiseplan", "mensa", "mensa", "mensaOptions");
+        if (model.optBoolean("usageAvailable")) action(general, "Nutzungsstatistik", "", () -> send("usageSettings", null));
 
         LinearLayout notifications = group("Mitteilungen");
         toggle(notifications, "Tagesübersicht am Morgen", "morningEnabled");

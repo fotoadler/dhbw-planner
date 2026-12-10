@@ -5,6 +5,7 @@ import {
   extractRedirectUrl,
   extractRefreshUrl,
   isTimeoutOrAccessDenied,
+  parseDocumentList,
   parseExams,
   parseMainPageUrls,
   parseModules,
@@ -16,6 +17,8 @@ import {
 import {
   DualisCredentials,
   DualisDashboard,
+  DualisDocument,
+  DualisDocumentPdf,
   DualisExam,
   DualisModule,
   DualisSemester,
@@ -30,10 +33,13 @@ interface HttpResponse {
   url?: string;
 }
 
+type ResponseType = 'text' | 'arraybuffer';
+const MAX_PDF_BASE64_LENGTH = Math.ceil(20 * 1024 * 1024 / 3) * 4;
+
 export class DualisError extends Error {
   constructor(
     message: string,
-    readonly reason: 'network' | 'login-failed' | 'missing-url' | 'parse-failed',
+    readonly reason: 'network' | 'login-failed' | 'missing-url' | 'parse-failed' | 'document-failed',
   ) {
     super(message);
   }
@@ -44,6 +50,9 @@ export class DualisClient {
   private credentials: DualisCredentials | null = null;
   private urls: DualisSessionUrls = { semesters: {} };
   private accessToken: string | null = null;
+  private sessionGeneration = 0;
+  private renewal: Promise<void> | null = null;
+  private documentLinks = new Map<string, DualisDocument & { downloadUrl: string }>();
   private site: string;
 
   constructor(site?: string) {
@@ -59,25 +68,53 @@ export class DualisClient {
   }
 
   async login(credentials: DualisCredentials): Promise<void> {
+    this.sessionGeneration += 1;
+    this.renewal = null;
+    await this.startSession(credentials);
+  }
+
+  private async startSession(credentials: DualisCredentials): Promise<void> {
+    const generation = this.sessionGeneration;
     try {
-      await this.performLogin(credentials);
+      await this.performLogin(credentials, generation);
     } catch (error) {
-      this.credentials = null;
-      this.urls = { semesters: {} };
-      this.accessToken = null;
-      this.cookies.clear();
+      if (generation === this.sessionGeneration) {
+        this.credentials = null;
+        this.urls = { semesters: {} };
+        this.accessToken = null;
+        this.cookies.clear();
+      }
       throw error;
     }
   }
 
-  private async performLogin(credentials: DualisCredentials): Promise<void> {
+  private renewSession(): Promise<void> {
+    if (this.renewal) return this.renewal;
+    if (!this.credentials) throw new DualisError('Bitte melde dich erneut bei Dualis an.', 'login-failed');
+
+    const pending = this.startSession(this.credentials);
+    this.renewal = pending;
+    const clear = () => { if (this.renewal === pending) this.renewal = null; };
+    void pending.then(clear, clear);
+    return pending;
+  }
+
+  private ensureSession(generation: number): void {
+    if (generation !== this.sessionGeneration) {
+      throw new DualisError('Die Dualis-Sitzung wurde beendet.', 'login-failed');
+    }
+  }
+
+  private async performLogin(credentials: DualisCredentials, generation: number): Promise<void> {
     const normalizedCredentials = {
       ...credentials,
       username: normalizeDualisUsername(credentials.username, this.site),
     };
     this.credentials = normalizedCredentials;
+    this.documentLinks.clear();
     this.cookies.clear();
     await this.clearNativeCookies();
+    this.ensureSession(generation);
     this.urls = { semesters: {} };
     this.accessToken = null;
 
@@ -144,6 +181,9 @@ export class DualisClient {
   }
 
   async logout(): Promise<void> {
+    const generation = ++this.sessionGeneration;
+    this.renewal = null;
+    this.documentLinks.clear();
     const logoutUrl = this.urls.logout;
     if (logoutUrl) {
       try {
@@ -154,6 +194,7 @@ export class DualisClient {
         /* Logout ist best-effort; lokale Session wird trotzdem verworfen. */
       }
     }
+    if (generation !== this.sessionGeneration) return;
     this.credentials = null;
     this.urls = { semesters: {} };
     this.accessToken = null;
@@ -209,22 +250,65 @@ export class DualisClient {
     return parseExams(html);
   }
 
+  async loadDocuments(): Promise<DualisDocument[]> {
+    const documents = await this.readDocumentList();
+    return documents.map(({ id, title, date, time }) => ({ id, title, date, time }));
+  }
+
+  async downloadDocument(id: string): Promise<DualisDocumentPdf> {
+    if (!this.isLoggedIn) throw new DualisError('Bitte melde dich zuerst bei Dualis an.', 'login-failed');
+    const generation = this.sessionGeneration;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      // Use the links from the latest list in this session. A re-login clears
+      // them because CampusNet generates new download URLs.
+      const document = this.documentLinks.get(id) ?? (await this.readDocumentList()).find((item) => item.id === id);
+      this.ensureSession(generation);
+      if (!document) throw new DualisError('Dieses Dokument ist nicht mehr verfügbar. Aktualisiere die Liste.', 'document-failed');
+      const response = await this.request('GET', document.downloadUrl, undefined, 'arraybuffer');
+      this.ensureSession(generation);
+
+      const contentType = (header(response.headers, 'content-type') ?? '').split(';')[0].trim().toLowerCase();
+      if (response.status === 200 && (contentType === 'application/pdf' || contentType === 'application/octet-stream') &&
+          response.data.startsWith('JVBERi0')) {
+        if (response.data.length > MAX_PDF_BASE64_LENGTH) {
+          throw new DualisError('Das PDF ist zu groß für die Vorschau.', 'document-failed');
+        }
+        const date = document.date ? ` · ${document.date}` : '';
+        return { title: `${document.title}${date}`, base64: response.data };
+      }
+
+      const needsLogin = response.status === 401 || response.status === 403 ||
+        (contentType.includes('html') && isTimeoutOrAccessDenied(readHtmlResponse(response.data)));
+      if (!needsLogin || attempt > 0) break;
+      await this.renewSession();
+      this.ensureSession(generation);
+    }
+    throw new DualisError('Dualis hat kein lesbares PDF geliefert.', 'document-failed');
+  }
+
+  private async readDocumentList() {
+    if (!this.isLoggedIn) throw new DualisError('Bitte melde dich zuerst bei Dualis an.', 'login-failed');
+    const generation = this.sessionGeneration;
+    const html = await this.authenticatedGet(requireUrl(this.urls.documents, 'Die Dokumentenliste fehlt.'));
+    this.ensureSession(generation);
+    const documents = parseDocumentList(html);
+    if (documents === null) throw new DualisError('Die Dokumentenliste konnte nicht gelesen werden.', 'parse-failed');
+    this.documentLinks = new Map(documents.map((document) => [document.id, document]));
+    return documents;
+  }
+
   private async authenticatedGet(url: string): Promise<string> {
     let response = await this.request('GET', replaceAccessToken(url, this.accessToken));
-    if (!isTimeoutOrAccessDenied(response.data)) return response.data;
+    if (response.status !== 401 && response.status !== 403 && !isTimeoutOrAccessDenied(response.data)) return response.data;
 
-    if (!this.credentials) {
-      throw new DualisError('Dualis-Session ist abgelaufen.', 'login-failed');
-    }
-
-    const credentials = this.credentials;
-    await this.login(credentials);
+    await this.renewSession();
     response = await this.request('GET', replaceAccessToken(url, this.accessToken));
     return response.data;
   }
 
-  private async request(method: 'GET' | 'POST', url: string, body?: Record<string, string>): Promise<HttpResponse> {
+  private async request(method: 'GET' | 'POST', url: string, body?: Record<string, string>, responseType: ResponseType = 'text'): Promise<HttpResponse> {
     try {
+      const generation = this.sessionGeneration;
       let currentMethod = method;
       let currentUrl = url;
       let currentBody = body;
@@ -234,9 +318,11 @@ export class DualisClient {
       // CampusNet uses to transfer the authenticated session. Handle native
       // redirects explicitly so cookies and the session token stay aligned.
       for (let redirectCount = 0; redirectCount < 6; redirectCount += 1) {
-        const response = await this.requestOnce(currentMethod, currentUrl, currentBody);
+        const response = await this.requestOnce(currentMethod, currentUrl, currentBody, responseType);
+        this.ensureSession(generation);
         this.storeCookies(response.headers);
         await this.discardNativeCookieJar(currentUrl);
+        this.ensureSession(generation);
 
         if (!Capacitor.isNativePlatform() || !isRedirect(response.status)) return { ...response, url: response.url ?? currentUrl };
 
@@ -261,10 +347,11 @@ export class DualisClient {
   private async requestOnce(
     method: 'GET' | 'POST',
     url: string,
-    body?: Record<string, string>,
+    body: Record<string, string> | undefined,
+    responseType: ResponseType,
   ): Promise<HttpResponse> {
     const headers: Record<string, string> = {
-      Accept: 'text/html,application/xhtml+xml',
+      Accept: responseType === 'arraybuffer' ? 'application/pdf' : 'text/html,application/xhtml+xml',
       ...this.cookieHeader(),
     };
 
@@ -272,7 +359,7 @@ export class DualisClient {
       const options = {
         url,
         headers: method === 'POST' ? { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' } : headers,
-        responseType: 'text' as const,
+        responseType,
         // Keep Location and Set-Cookie from each CampusNet hop visible to JS.
         disableRedirects: true,
       };
@@ -295,10 +382,12 @@ export class DualisClient {
       method,
       headers: method === 'POST' ? { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' } : headers,
       body: method === 'POST' ? new URLSearchParams(body).toString() : undefined,
+      redirect: responseType === 'arraybuffer' ? 'error' : 'follow',
     });
     return {
       status: res.status,
-      data: await res.text(),
+      data: responseType === 'arraybuffer' && !res.headers.get('content-type')?.includes('html')
+        ? encodeBase64(await res.arrayBuffer()) : await res.text(),
       headers: normalizeHeaders(Object.fromEntries(res.headers.entries())),
       url: res.url ? res.url.replace(/^.*\/dualis(?=\/)/, DUALIS_ENDPOINT) : url,
     };
@@ -359,6 +448,27 @@ export class DualisClient {
       // The in-memory cookie map is still cleared if native cookie cleanup is unavailable.
     }
   }
+}
+
+function readHtmlResponse(data: string): string {
+  if (data.trimStart().startsWith('<')) return data;
+  try {
+    return atob(data.slice(0, 16_384));
+  } catch {
+    return '';
+  }
+}
+
+function encodeBase64(data: ArrayBuffer): string {
+  const bytes = new Uint8Array(data);
+  if (Math.ceil(bytes.length / 3) * 4 > MAX_PDF_BASE64_LENGTH) {
+    throw new DualisError('Das PDF ist zu groß für die Vorschau.', 'document-failed');
+  }
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
 }
 
 export function normalizeDualisUsername(username: string, site = 'RV'): string {

@@ -1,4 +1,4 @@
-import { DualisExam, DualisModule, DualisSemester, DualisSessionUrls, DualisStudySummary } from './types';
+import { DualisDocument, DualisExam, DualisModule, DualisSemester, DualisSessionUrls, DualisStudySummary } from './types';
 
 export const DUALIS_ENDPOINT = 'https://dualis.dhbw.de';
 
@@ -45,8 +45,46 @@ export function parseMainPageUrls(html: string, endpoint = DUALIS_ENDPOINT): Dua
   urls.courseResults = hrefByClass(doc, 'link000307', endpoint) ?? hrefByProgram(doc, 'COURSERESULTS', endpoint);
   urls.studentResults = hrefByClass(doc, 'link000310', endpoint) ?? hrefByProgram(doc, 'STUDENT_RESULT', endpoint);
   urls.monthlySchedule = hrefByClass(doc, 'link000031', endpoint) ?? hrefByProgram(doc, 'SCHEDULE', endpoint);
+  const documents = hrefByProgram(doc, 'CREATEDOCUMENT', endpoint);
+  if (documents && isDualisRoute(documents, endpoint, '/scripts/mgrqispi.dll')) urls.documents = documents;
   urls.logout = hrefById(doc, 'logoutButton', endpoint) ?? hrefByProgram(doc, 'LOGOUT', endpoint);
   return urls;
+}
+
+export function parseDocumentList(html: string, endpoint = DUALIS_ENDPOINT): Array<DualisDocument & { downloadUrl: string }> | null {
+  const page = parseHtml(html);
+  const documents: Array<DualisDocument & { downloadUrl: string }> = [];
+  const occurrences = new Map<string, number>();
+  for (const row of page.querySelectorAll('tr')) {
+    const cells = Array.from(row.children).filter((cell) => cell.tagName === 'TD');
+    if (cells.length < 4) continue;
+    const href = cells.slice(3).flatMap((cell) => Array.from(cell.querySelectorAll('a[href]')))
+      .map((link) => link.getAttribute('href'))
+      .find((value): value is string => Boolean(value && isDualisRoute(value, endpoint, '/scripts/filetransfer.exe')));
+    const title = elementText(cells[0]);
+    if (!href || !title) continue;
+    const date = elementText(cells[1]);
+    const time = elementText(cells[2]);
+    const rowKey = JSON.stringify([title, date, time]);
+    const occurrence = occurrences.get(rowKey) ?? 0;
+    occurrences.set(rowKey, occurrence + 1);
+    documents.push({ id: JSON.stringify([title, date, time, occurrence]), title, date, time, downloadUrl: absoluteUrl(href, endpoint) });
+  }
+  if (documents.length > 0 || Array.from(page.querySelectorAll('h1')).some((heading) =>
+    /^(?:Dokumente(?: von)?|Meine Dokumente|(?:My )?Documents)\b/i.test(elementText(heading)))) {
+    return documents;
+  }
+  return null;
+}
+
+function isDualisRoute(value: string, endpoint: string, pathname: string): boolean {
+  try {
+    const url = new URL(value, endpoint);
+    return url.origin === new URL(endpoint).origin && !url.username && !url.password &&
+      url.pathname.toLowerCase() === pathname && url.search.length > 1;
+  } catch {
+    return false;
+  }
 }
 
 export function parseStudySummary(html: string): DualisStudySummary {

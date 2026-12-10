@@ -175,14 +175,15 @@ describe('kompakte Mensa-Darstellung', () => {
     expect(html).toContain('Mensa Ravensburg');
     expect(html).toContain('Mensa Ravensburg Gericht');
     expect(html).not.toContain('mensa__dietlegend');
-    expect(html).toContain('Mittagessen 11:30–13:30');
+    expect(html).toContain('>11:30–13:30<');
+    expect(html).not.toContain('Mittagessen 11:30–13:30');
     expect(html).not.toContain('Essen in Ravensburg');
     expect(html).not.toContain('Seezeit Studierendenwerk Bodensee');
     expect(html).not.toContain('Marienplatz 2');
     expect(html).not.toContain('mensa-ravensburg/');
   });
 
-  it('zeigt Ernährungs-Icons nur für eindeutig gekennzeichnete Gerichte', () => {
+  it('verwendet nur Icons für Angaben am Gericht und erklärt sie in der Tageslegende', () => {
     const profile = diningProfileForSite('RV');
     const snapshot = mapApiDiningResponse(profile, [response(11, 'RV', 'Mensa Ravensburg', {
       mainCourses: [
@@ -190,6 +191,10 @@ describe('kompakte Mensa-Darstellung', () => {
         meal(2, 'Käsespätzle', { labels: ['Vegetarisch', 'Vegetarian'] }),
         meal(3, 'Vegane Tagessuppe ohne Datenkennzeichnung'),
         meal(4, 'Tagesmenü', { diet: ['Vegetarisch', 'Fisch / Meeresfrüchte'] }),
+        meal(5, 'Kombinationsangebot', {
+          diet: ['Schwein', 'Schweinefleisch', 'Rind', 'Rind/Kalb', 'Geflügel', 'Fisch', 'Lamm', 'Wild', 'Tierisch'],
+          tags: ['Bessere Tierhaltung', 'Wechselnde Zutaten'],
+        }),
       ],
     })]);
     const html = renderToStaticMarkup(createElement(MensaSection, {
@@ -201,17 +206,26 @@ describe('kompakte Mensa-Darstellung', () => {
     }));
     const { body } = new DOMParser().parseFromString(html, 'text/html');
     const rows = Array.from(body.querySelectorAll('.mensa__item'));
-    const [vegan, vegetarian, unlabelled, mixed] = rows;
+    const [vegan, vegetarian, unlabelled, mixed, other] = rows;
+    const icons = (row: Element) => Array.from(row.querySelectorAll('.mensa__meal svg[role=img]'),
+      (icon) => icon.getAttribute('aria-label'));
 
-    expect(vegan.querySelector('.mensa__meal svg[role=img]')?.getAttribute('aria-label')).toBe('Vegan');
+    expect(icons(vegan)).toEqual(['Vegan', 'Regional']);
     expect(vegan.querySelector('.mensa__meal')?.textContent?.trim()).toBe('Gemüsecurry');
-    expect(vegan.querySelector('.mensa__tag')?.textContent).toBe('Regional');
-    expect(vegetarian.querySelectorAll('.mensa__dieticon')).toHaveLength(1);
-    expect(vegetarian.querySelector('.mensa__dieticon')?.getAttribute('aria-label')).toBe('Vegetarisch');
-    expect(unlabelled.querySelector('.mensa__dieticon')).toBeNull();
-    expect(mixed.querySelector('.mensa__dieticon')).toBeNull();
-    expect(Array.from(body.querySelectorAll('.mensa__dietlegend li'), item => item.textContent)).toEqual(['Vegan', 'Vegetarisch']);
-    expect(Array.from(mixed.querySelectorAll('.mensa__tag'), tag => tag.textContent)).toEqual(['Vegetarisch', 'Fisch / Meeresfrüchte']);
+    expect(icons(vegetarian)).toEqual(['Vegetarisch']);
+    expect(icons(unlabelled)).toEqual([]);
+    expect(icons(mixed)).toEqual(['Fisch / Meeresfrüchte', 'Mehrdeutige Angaben']);
+    expect(mixed.querySelector('details')?.textContent).toContain('Vegetarisch, Fisch / Meeresfrüchte');
+    expect(icons(other)).toEqual([
+      'Schwein', 'Rind / Kalb', 'Geflügel', 'Lamm', 'Wild', 'Fisch / Meeresfrüchte', 'Tierisch',
+      'Bessere Tierhaltung', 'Weitere Kennzeichnung',
+    ]);
+    expect(other.querySelector('details')?.textContent).toContain('Wechselnde Zutaten');
+    expect(body.querySelector('.mensa__tag')).toBeNull();
+
+    const legend = Array.from(body.querySelectorAll('.mensa__dietlegend li'), (item) => item.textContent);
+    expect(new Set(legend)).toEqual(new Set(rows.flatMap(icons)));
+    expect(legend).toHaveLength(new Set(legend).size);
   });
 
   it('zeigt Bad Mergentheim kompakt mit dauerhaften Partner-Speiseplanlinks', async () => {
@@ -279,6 +293,9 @@ describe('Studierendenwerk-Heidelberg-Adapter', () => {
           linien: [{
             ausgabe: 'Vegan',
             gerichte: [{ text: 'Mie Nudeln', text_en: 'Mie noodles', studi: '0.99', bed: '1.35', gast: '2.00', prodart: '230' }],
+          }, {
+            ausgabe: 'Tierisch',
+            gerichte: [{ text: 'Tagesgericht' }],
           }],
         },
       },
@@ -291,5 +308,6 @@ describe('Studierendenwerk-Heidelberg-Adapter', () => {
       priceUnit: 'per-100g',
       prices: { student: 0.99, employee: 1.35, guest: 2 },
     });
+    expect(plan['2026-08-11'].meals[1].dietaryLabels).toEqual(['Tierisch']);
   });
 });

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { DualisModule } from '../dualis/types';
 import { UseDualis } from './useDualis';
+import type { DualisPage } from './backNavigation';
+import { DualisDocuments } from './DualisDocuments';
+import { DualisRefreshButton } from './DualisRefreshButton';
 import { siteConfigurationFor } from '../dhbw/siteConfiguration';
 import { isSecureStorageAvailable } from '../store/dualis';
 
@@ -8,7 +11,7 @@ interface DualisViewProps {
   dualis: UseDualis;
   site?: string;
   /** Unteransicht wird in App gehalten, damit sie den Tab-Wechsel überlebt. */
-  page: 'overview' | 'exams';
+  page: DualisPage;
 }
 
 export function DualisView({ dualis, site, page }: DualisViewProps) {
@@ -24,6 +27,14 @@ export function DualisView({ dualis, site, page }: DualisViewProps) {
         error={dualis.error}
         onLogin={dualis.login}
       />
+    );
+  }
+
+  if (page === 'documents') {
+    return (
+      <div className="dualis">
+        {dualis.documents && <DualisDocuments archive={dualis.documents} />}
+      </div>
     );
   }
 
@@ -194,9 +205,7 @@ function DualisOverview({ loading, summary, modules, onRefresh }: OverviewProps)
 
       <div className="dualis__sectionhead">
         <h2>Modulnoten</h2>
-        <button className="dualis__textbtn" disabled={loading} onClick={() => void onRefresh()}>
-          Aktualisieren
-        </button>
+        <DualisRefreshButton disabled={loading} onClick={() => void onRefresh()} />
       </div>
 
       {loading && modules.length === 0 ? (

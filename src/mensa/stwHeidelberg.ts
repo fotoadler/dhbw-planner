@@ -93,6 +93,7 @@ function mapLines(value: unknown, facilityId: string, date: string): DiningMeal[
 function dietaryLabels(category: string): string[] {
   if (/vegan/i.test(category)) return ['Vegan'];
   if (/vegetar/i.test(category)) return ['Vegetarisch'];
+  if (/^tierisch$/i.test(category)) return ['Tierisch'];
   return [];
 }
 

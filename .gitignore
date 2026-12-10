@@ -52,3 +52,8 @@ plugins/*/android/build/
 !plugins/capacitor-course-live-activity/dist/**
 !plugins/capacitor-embedded-mail/dist/
 !plugins/capacitor-embedded-mail/dist/**
+
+# Firebase emulator logs
+firebase-debug.log*
+firestore-debug.log
+storage-debug.log

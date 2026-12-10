@@ -3,7 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { DEFAULT_SETTINGS } from '../src/store/preferences';
-import { monthWeekKeys } from '../src/ui/monthLayout';
+import { calendarPreviewWeeks } from '../src/ui/calendarPaging';
 import type { NativePlannerAction } from '../src/ui/useNativePlannerUI';
 import type { ScheduleModule } from '../src/schedule/modules';
 import type { ScheduleEntry } from '../src/types';
@@ -58,51 +58,54 @@ afterEach(() => {
   act(() => root.unmount()); container.remove();
   vi.unstubAllGlobals(); vi.useRealTimers();
 });
+const activeCalendar = '.swipe-viewport--calendar .swipe-pane[aria-hidden="false"]';
+const activeStrip = '.weekstrip__row[data-position="0"]';
 function click(selector: string) { act(() => container.querySelector<HTMLButtonElement>(selector)!.click()); }
 
 describe('Monatsnavigation in der App', () => {
   it('aktualisiert beide Wochenendtage und den heutigen Tag auch in der Tagesleiste beim Wiederöffnen', () => {
     vi.setSystemTime(new Date('2026-04-03T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(7);
-    expect(container.querySelector('.weekview__dayhead.is-today')?.textContent).toBe('Sa4.');
-    click('.segmented button:nth-child(1)');
-    expect(container.querySelectorAll('.weekstrip__day')).toHaveLength(7);
-    expect(container.querySelector('.weekstrip__day.is-today')?.textContent).toBe('Sa4');
+    expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(7);
+    expect(container.querySelector(`${activeCalendar} .weekview__dayhead.is-today`)?.textContent).toBe('Sa4.');
+    click('.segmented button:nth-of-type(1)');
+    expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(7);
+    expect(container.querySelector(`${activeStrip} .weekstrip__day.is-today`)?.textContent).toBe('Sa4');
     vi.setSystemTime(new Date('2026-04-05T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
-    expect(container.querySelectorAll('.weekstrip__day')).toHaveLength(5);
-    click('.segmented button:nth-child(2)');
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
+    expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(5);
+    click('.segmented button:nth-of-type(2)');
+    expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(5);
   });
 
   it('behält Wochenendtage mit ausgeblendeten Terminen in Raster und Tagesleiste', () => {
     scheduleState.allEntries = [{ title: 'Ausgeblendetes Modul', start: new Date('2026-04-04T09:00:00+02:00'), end: new Date('2026-04-04T10:00:00+02:00'), rooms: [], lecturers: [], type: 'lecture' }];
     act(() => root.render(createElement(App)));
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(6);
-    expect(container.querySelector('.weekview__event')).toBeNull();
-    click('.segmented button:nth-child(1)');
-    expect(container.querySelectorAll('.weekstrip__day')).toHaveLength(6);
+    expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(6);
+    expect(container.querySelector(`${activeCalendar} .weekview__event`)).toBeNull();
+    click('.segmented button:nth-of-type(1)');
+    expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(6);
     expect(container.textContent).toContain('Sa4');
   });
-  it('lädt alle sichtbaren Wochen, wechselt Monate und springt über Heute zurück', () => {
+  it('lädt die Wochen des aktuellen und der benachbarten Monate und springt über Heute zurück', async () => {
     expect(container.querySelectorAll('.segmented button')).toHaveLength(3);
-    click('.segmented button:nth-child(3)');
-    expect(container.querySelector('.app__day')?.textContent).toBe('März 2026');
-    expect(ensureWeek.mock.calls.map(([day]) => day)).toEqual(monthWeekKeys('2026-03-31'));
     ensureWeek.mockClear();
-    click('[aria-label="Nächster Monat"]');
+    await act(async () => container.querySelector<HTMLButtonElement>('.segmented button:nth-of-type(3)')!.click());
+    expect(container.querySelector('.app__day')?.textContent).toBe('März 2026');
+    expect(ensureWeek.mock.calls.map(([day]) => day)).toEqual(calendarPreviewWeeks('2026-03-31', 'month'));
+    ensureWeek.mockClear();
+    await act(async () => container.querySelector<HTMLButtonElement>(`${activeCalendar} [aria-label="Nächster Monat"]`)!.click());
     expect(container.querySelector('.app__day')?.textContent).toBe('April 2026');
-    expect(container.querySelector('[data-day="2026-04-30"]')?.classList.contains('is-selected')).toBe(true);
-    expect(ensureWeek.mock.calls.map(([day]) => day)).toEqual(['2026-04-27', ...monthWeekKeys('2026-04-30')]);
+    expect(container.querySelector(`${activeCalendar} [data-day="2026-04-30"]`)?.classList.contains('is-selected')).toBe(true);
+    expect(ensureWeek.mock.calls.map(([day]) => day)).toEqual(['2026-04-27', ...calendarPreviewWeeks('2026-04-30', 'month')]);
     click('.app__todaybtn');
     expect(container.querySelector('.app__day')?.textContent).toBe('März 2026');
     expect(container.querySelector('.app__todaybtn')).toBeNull();
   });
 
   it('öffnet für einen leeren Nachbarmonatstag zuerst das Detailfenster und dann die Tagesansicht', () => {
-    click('.segmented button:nth-child(3)');
-    click('[data-day="2026-04-05"]');
+    click('.segmented button:nth-of-type(3)');
+    click(`${activeCalendar} [data-day="2026-04-05"]`);
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.textContent).toContain('Termine des Tages');
     expect(dialog.textContent).toContain('An diesem Tag sind keine Termine.');
@@ -124,8 +127,8 @@ describe('Monatsnavigation in der App', () => {
     });
     scheduleState.entries = [entry('15:00', 'Nachmittag'), entry('00:00', 'Ganztägig'), entry('09:00', 'Vormittag')];
     act(() => root.render(createElement(App)));
-    click('.segmented button:nth-child(3)');
-    click('[data-day="2026-03-31"]');
+    click('.segmented button:nth-of-type(3)');
+    click(`${activeCalendar} [data-day="2026-03-31"]`);
     const titles = () => [...document.querySelectorAll('.weekdetails__entry h3')].map((element) => element.textContent);
     expect(titles()).toEqual(['Ganztägig', 'Vormittag', 'Nachmittag']);
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Raum: A1');
@@ -139,8 +142,8 @@ describe('Monatsnavigation in der App', () => {
   });
 
   it('schließt bei Zurück zuerst die Monatsdetails und behält die Monatsansicht', () => {
-    click('.segmented button:nth-child(3)');
-    click('[data-day="2026-03-31"]');
+    click('.segmented button:nth-of-type(3)');
+    click(`${activeCalendar} [data-day="2026-03-31"]`);
     act(() => { expect(backHandler.current!()).toBe(true); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');

@@ -180,7 +180,8 @@ export function formatWeekRange(monday: Ymd): string {
 }
 
 /** Bestimmt, ob ein Termin ein Punkt-in-Zeit-Hinweis oder Ganztags-Eintrag ist. */
-export function isDeadlineOrAllDay(entry: { start: Date; end: Date; title?: string }): boolean {
+export function isDeadlineOrAllDay(entry: { start: Date; end: Date; title?: string; type?: string }): boolean {
+  if (entry.type === 'campus') return false;
   const durationMs = entry.end.getTime() - entry.start.getTime();
   if (durationMs <= 0) return true; // Punkt-in-Zeit (0 Minuten)
 
@@ -205,8 +206,8 @@ export function isDeadlineOrAllDay(entry: { start: Date; end: Date; title?: stri
 }
 
 /** Berechnet die effektive Endzeit (ms) für die Überlappungsprüfung im Raster. */
-export function effectiveEndMs(entry: { start: Date; end: Date; title?: string }): number {
-  if (isDeadlineOrAllDay(entry)) {
+export function effectiveEndMs(entry: { start: Date; end: Date; title?: string; type?: string }): number {
+  if (isDeadlineOrAllDay(entry) || entry.end.getTime() <= entry.start.getTime()) {
     // 00:00 Deadlines werden im Zeitraster als 15 Min. Dauer gewertet, damit sie nicht den ganzen Tag blockieren
     return entry.start.getTime() + 15 * 60_000;
   }

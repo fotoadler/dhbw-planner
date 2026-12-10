@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { useAppReview } from '../review/useAppReview';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Capacitor } from '@capacitor/core';
@@ -10,17 +11,18 @@ import { CourseProfiles } from './CourseProfiles';
 import { addCourseProfile, makePrimaryProfile, profileFromSettings, removeCourseProfile, settingsForProfile, withCourseProfiles } from '../store/courseProfiles';
 import type { AppSettings } from '../store/preferences';
 import { useCurrentTime } from './useCurrentTime';
-import { isWeekendDay, isCurrentWeekendWeek } from './weekLayout';
 import { useMensa } from './useMensa';
 import { useDualis } from './useDualis';
 import { SetupWizard } from './SetupWizard';
 import { StudyPlanSetup, useStudyOptions } from '../features/study-options';
 import { LOADING_MODULES, NativeModuleSelection, type NativeModuleActions, type NativeModulesModel } from '../features/study-options/components/NativeModuleSelection';
-import { WeekStrip } from './WeekStrip';
+import { WeekStrip, type WeekStripMotion } from './WeekStrip';
+import { SwipeTrack, type SwipeStep } from './gestures/SwipeTrack';
+import { adjacentPlanDay, calendarPreviewWeeks } from './calendarPaging';
 import { DayView } from './DayView';
 import { WeekView } from './WeekView';
 import { MonthView } from './MonthView';
-import { monthTitle, monthWeekKeys, shiftMonth } from './monthLayout';
+import { monthTitle, shiftMonth } from './monthLayout';
 import { WeekEventSheet } from './WeekEventSheet';
 import type { ScheduleEntry } from '../types';
 import { CourseView } from './CourseView';
@@ -31,7 +33,9 @@ import { hasSupportPreview, subscribeToSupportPreview } from '../support/preview
 import { useSupportPurchaseRestore } from '../support/ui/SupporterOptions';
 import { selectionHaptic } from '../lib/haptics';
 import { DualisView } from './DualisView';
+import { DualisPager } from './DualisPager';
 import { MailView } from './MailView';
+import { moveEmbeddedMail } from '../mail/embedded';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CalendarShareDialog } from './CalendarShareDialog';
 import { SupportDialog, SupportIconPreview, WidgetPreview, useSupport, closeSupportPreview } from '../support';
@@ -42,6 +46,12 @@ import { blockKey } from './courseBlocks';
 import { filterScheduleEntries, listScheduleModules } from '../schedule/modules';
 import { ensureExactAlarmPermission, ensurePermission } from '../notifications/scheduler';
 import { APP_STORE_DEMO_DAY, appStoreDemoScreen } from '../demo/appStoreDemo';
+import { feedEnabled, feedEmulatorHost } from '../feed/config';
+import { useCampusFeed } from '../feed/useCampusFeed';
+import { usePrimaryFeedCourse } from '../feed/usePrimaryFeedCourse';
+import { usageAvailable, useUsageReporting } from '../feed/useUsageReporting';
+import { appointmentEntry } from '../feed/presentation';
+import type { FeedNavigation } from '../feed/FeedView';
 import {
   addDaysYmd,
   berlinDayKey,
@@ -59,6 +69,19 @@ type CalendarDetails =
   | { day: string; scope: 'selection'; entries: ScheduleEntry[] }
   | { day: string; scope: 'day' };
 
+const weekDaysFor = (monday: string) =>
+  Array.from({ length: 7 }, (_, i) => ymdKey(addDaysYmd(parseYmdKey(monday), i)));
+
+function canSwipeMainTab(step: SwipeStep, target: Element) {
+  if (target.closest('[data-feed-subpage]')) return false;
+  const subpages = target.closest<HTMLElement>('[data-tab-scroll]');
+  if (!subpages) return true;
+  return step === -1 ? subpages.scrollLeft <= 2
+    : subpages.scrollLeft >= subpages.scrollWidth - subpages.clientWidth - 2;
+}
+
+const FeedView = lazy(() => import('../feed/FeedView').then(module => ({ default: module.FeedView })));
+
 export function App() {
   const demoScreen = appStoreDemoScreen();
   const mainSchedule = useSchedule();
@@ -69,6 +92,14 @@ export function App() {
   const settings = browsing && primarySettings && profile ? settingsForProfile(primarySettings, profile) : primarySettings;
   const { entries, allEntries, availableModules, updatedAt, refreshing, offline, refresh, ensureWeek } = browsing ? viewedSchedule : mainSchedule;
   const isReviewDemo = mainSchedule.isReviewDemo;
+  const showFeed = feedEnabled && !demoScreen && (!isReviewDemo || !!feedEmulatorHost);
+  const { course: primaryFeedCourse, courseReady: primaryFeedCourseReady, courseError: primaryFeedCourseError } = usePrimaryFeedCourse(
+    showFeed && primarySettings?.scheduleSource === 'dhbw-api' ? primarySettings.apiSelection : undefined,
+    !!primarySettings,
+  );
+  const feedNavigation = useRef<FeedNavigation>(null);
+  const [requestedFeedPost, setRequestedFeedPost] = useState<string>();
+  const [feedAccountOpen, setFeedAccountOpen] = useState(false);
   const applySettings = (next: AppSettings) => {
     if (!browsing || !primarySettings || !profile) return mainSchedule.applySettings(next);
     // Global options stay shared; source and module filters belong to the viewed course.
@@ -97,7 +128,7 @@ export function App() {
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [selectedBlockKey, setSelectedBlockKey] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [nativeSettingsDetail, setNativeSettingsDetail] = useState<'modules' | 'support' | null>(null);
+  const [nativeSettingsDetail, setNativeSettingsDetail] = useState<'modules' | 'support' | 'usage' | null>(null);
   const [nativeModulesModel, setNativeModulesModel] = useState<NativeModulesModel | null>(null);
   const nativeModuleActions = useRef<NativeModuleActions>(null);
   const [supportPreview, setSupportPreview] = useState<'widgets' | 'icon' | null>(null);
@@ -117,6 +148,8 @@ export function App() {
   const [calendarDetails, setCalendarDetails] = useState<CalendarDetails | null>(null);
 
   const activeCalendarView = calendarView ?? settings?.defaultCalendarView ?? 'day';
+  const [mensaAtBottom, setMensaAtBottom] = useState(false);
+  const weekStrip = useRef<WeekStripMotion>(null);
   const mailProvider = mailProviderForSite(primarySettings?.apiSelection?.site);
   const siteConfig = siteConfigurationFor(primarySettings?.apiSelection?.site);
   const showMailTab = Boolean(primarySettings?.apiSelection?.site);
@@ -125,6 +158,15 @@ export function App() {
   const inCalendar = section === 'calendar' && !inSettings;
   const inDualis = section === 'dualis' && !inSettings;
   const inMail = section === 'mail' && !inSettings;
+  const inFeed = section === 'feed' && !inSettings && showFeed;
+  const campusFeed = useCampusFeed(showFeed, true, inFeed);
+  const usageEnabled = showFeed && !isReviewDemo && usageAvailable;
+  useUsageReporting(usageEnabled && !!primarySettings && campusFeed.initialized,
+    primarySettings?.apiSelection, campusFeed.identity?.uid, campusFeed.viewer?.follows);
+  const [dualisPrepared, setDualisPrepared] = useState(false);
+  useEffect(() => {
+    if (inDualis || inFeed) setDualisPrepared(true);
+  }, [inDualis, inFeed]);
   const support = useSupport(Boolean(settings) && !demoScreen && !isReviewDemo,
     Boolean(settings?.rapla || settings?.apiSelection),
     inCalendar && Boolean(updatedAt) && !refreshing && !offline && !addingCourse && !pendingCourse &&
@@ -136,7 +178,7 @@ export function App() {
   const settingsScope = nativeSettingsDetail ?? (openModules ? 'modules' : null);
   const showTabBar = configured && !addingCourse && !pendingCourse;
   const previewOpen = useSyncExternalStore(subscribeToSupportPreview, hasSupportPreview);
-  const interactionBlocked = support.open || Boolean(calendarShareOpen || calendarDetails || studyNotice || confirmModuleKey);
+  const interactionBlocked = support.open || Boolean(calendarShareOpen || (inCalendar && calendarDetails) || studyNotice || confirmModuleKey);
   const iosModuleScope = Capacitor.getPlatform() === 'ios' && inSettings && settingsScope === 'modules' && !interactionBlocked;
 
   const selectTab = (tab: PlannerTab) => {
@@ -144,6 +186,11 @@ export function App() {
     setSupportPreview(null);
     setShowSettings(false);
     setSection(tab);
+  };
+  const openFeedPost = (id: string) => {
+    setCalendarDetails(null);
+    selectTab('feed');
+    setRequestedFeedPost(id);
   };
   const closeSettings = () => {
     if (supportPreview) {
@@ -223,6 +270,7 @@ export function App() {
     if (addingCourse) { setAddingCourse(false); return true; }
     if (managingCourses) { setManagingCourses(false); return true; }
     if (calendarShareOpen) { if (!calendarShareBusy) setCalendarShareOpen(false); return true; }
+    if (inFeed && feedNavigation.current?.back()) return true;
     const action = resolveBackAction({
       showSettings: inSettings,
       weekDetailsOpen: Boolean(calendarDetails),
@@ -264,28 +312,29 @@ export function App() {
   }, [primarySettings?.viewedProfileId]);
 
   const monday = ymdKey(mondayOfYmd(parseYmdKey(selectedDay)));
-  useEffect(() => { setCalendarDetails(null); }, [monday, selectedDay.slice(0, 7), section, activeCalendarView, inSettings]);
+  useEffect(() => { setCalendarDetails(null); }, [monday, selectedDay.slice(0, 7), activeCalendarView]);
   const todayMonday = ymdKey(mondayOfYmd(parseYmdKey(today)));
   const selectedMonth = selectedDay.slice(0, 7);
   useEffect(() => {
-    if (!inCalendar || activeCalendarView !== 'month') return;
-    // Rapla loads individual weeks, including the neighbouring days in the grid.
-    // ensureWeek deduplicates requests and is a no-op for the full-course API.
-    for (const key of monthWeekKeys(`${selectedMonth}-01`)) void ensureWeek(key);
-  }, [selectedMonth, inCalendar, activeCalendarView, ensureWeek, settings?.rapla, settings?.apiSelection]);
-  const weekDays = useMemo(
-    () => Array.from({ length: 7 }, (_, i) => ymdKey(addDaysYmd(parseYmdKey(monday), i))),
-    [monday],
-  );
+    if (settings?.scheduleSource !== 'rapla' || !settings.rapla) return;
+    let current = true;
+    const weeks = calendarPreviewWeeks(selectedDay, activeCalendarView);
+    void (async () => {
+      for (let index = 0; current && index < weeks.length; index += 3) {
+        await Promise.all(weeks.slice(index, index + 3).map(ensureWeek));
+      }
+    })();
+    return () => { current = false; };
+  }, [selectedDay, activeCalendarView, ensureWeek, settings?.rapla, settings?.scheduleSource]);
 
-  const displayEntries = showHiddenModules ? filterScheduleEntries(allEntries, [], settings?.apiSelection) : entries;
+  const courseEntries = showHiddenModules ? filterScheduleEntries(allEntries, [], settings?.apiSelection) : entries;
+  const appointments = useMemo(() => campusFeed.registrations.map(appointmentEntry), [campusFeed.registrations]);
+  const displayEntries = useMemo(() => appointments.length
+    ? [...courseEntries, ...appointments].sort((a, b) => a.start.getTime() - b.start.getTime())
+    : courseEntries, [courseEntries, appointments]);
 
   const busyDays = useMemo(() => new Set(displayEntries.map((e) => berlinDayKey(e.start))), [displayEntries]);
-  const scheduledDays = useMemo(() => new Set(filterScheduleEntries(allEntries, [], settings?.apiSelection).map((e) => berlinDayKey(e.start))), [allEntries, settings?.apiSelection]);
-  const dayEntries = useMemo(
-    () => displayEntries.filter((e) => berlinDayKey(e.start) === selectedDay),
-    [displayEntries, selectedDay],
-  );
+  const scheduledDays = useMemo(() => new Set([...filterScheduleEntries(allEntries, [], settings?.apiSelection), ...appointments].map((e) => berlinDayKey(e.start))), [allEntries, settings?.apiSelection, appointments]);
   const blockEntries = useMemo(
     () => (selectedBlockKey ? displayEntries.filter((e) => blockKey(e) === selectedBlockKey) : []),
     [displayEntries, selectedBlockKey],
@@ -316,7 +365,10 @@ export function App() {
   let subtitle: string | null;
   if (inSettings) {
     title = settingsScope === 'modules' ? 'Module und Wahlkurse'
-      : settingsScope === 'support' ? 'App unterstützen' : 'Einstellungen';
+      : settingsScope === 'support' ? 'App unterstützen' : settingsScope === 'usage' ? 'Nutzungsstatistik' : 'Einstellungen';
+    subtitle = null;
+  } else if (inFeed) {
+    title = 'Feed';
     subtitle = null;
   } else if (inMail) {
     title = 'Mail';
@@ -351,11 +403,13 @@ export function App() {
       (activeCalendarView === 'week' && monday !== todayMonday) ||
       (activeCalendarView === 'month' && selectedMonth !== today.slice(0, 7)));
 
+  const showMensaBackground = inCalendar && !selectedBlock && activeCalendarView === 'day' && mensaAtBottom;
   const nativeUI = useNativePlannerUI({
     theme: settings?.themeMode ?? 'auto',
     header: showTabBar ? {
       title, subtitle, back: Boolean(inSettings || (inCalendar && selectedBlock)), today: showTodayBtn,
-      share: Boolean(inCalendar && !selectedBlock), showSettings: !inSettings,
+      share: Boolean(inCalendar && !selectedBlock), showSettings: !inSettings && !inFeed,
+      showFeedAccount: inFeed,
       hiddenModules: inCalendar && !selectedBlock && settings?.hiddenModules.length
         ? { count: settings.hiddenModules.length, showing: showHiddenModules } : undefined,
       profiles: inCalendar && !selectedBlock && !demoScreen && !isReviewDemo && primarySettings
@@ -369,25 +423,32 @@ export function App() {
     tabs: {
       selected: section === 'settings' || inSettings ? null : section,
       visible: showTabBar,
+      feedEnabled: showFeed,
       mailLabel: showMailTab ? `${mailProvider?.label ?? siteConfig.label} Uni-Mail` : undefined,
       blocked: interactionBlocked || Boolean(supportPreview) || previewOpen,
+      mensaBackground: showMensaBackground,
+      feedAccountOpen: inFeed && feedAccountOpen,
     },
     settings: settings && showTabBar && inSettings && (!settingsScope || iosModuleScope) && !interactionBlocked ? {
       ...settingsPresentation(settings, updatedAt),
       raplaError: nativeRaplaError,
       restoreBusy: restorePurchase.busy,
       restoreMessage: restorePurchase.message,
+      usageAvailable: usageEnabled,
     } : null,
     modules: iosModuleScope ? nativeModulesModel ?? LOADING_MODULES : null,
     settingsPreviewVisible: Boolean(inSettings && supportPreview),
   }, ({ action, value }) => {
-    if (action === 'tab' && (value === 'calendar' || value === 'dualis' || (value === 'mail' && showMailTab))) {
-      if (!interactionBlocked && showTabBar) selectTab(value);
+    if (action === 'tab' && (value === 'calendar' || value === 'dualis' || (value === 'mail' && showMailTab) || (value === 'feed' && showFeed))) {
+      if (!interactionBlocked && !(inFeed && feedAccountOpen) && showTabBar) selectTab(value);
       return;
     }
     if (!settings || !showTabBar) return;
     switch (action) {
       case 'openSettings': if (!interactionBlocked) openSettings(); return;
+      case 'openFeedAccount':
+        if (inFeed && !interactionBlocked) setFeedAccountOpen(true);
+        return;
       case 'headerBack':
         if (inSettings) closeSettings();
         else setSelectedBlockKey(null);
@@ -411,6 +472,7 @@ export function App() {
     switch (action) {
       case 'closeSettings': closeSettings(); return;
       case 'modules': setNativeSettingsDetail('modules'); return;
+      case 'usageSettings': if (usageEnabled) setNativeSettingsDetail('usage'); return;
       case 'supportDetails': setNativeSettingsDetail('support'); return;
       case 'supportWidgets': setSupportPreview('widgets'); return;
       case 'supportIcon': setSupportPreview('icon'); return;
@@ -497,25 +559,46 @@ export function App() {
     );
   }
 
-  const isVisiblePlanDay = (day: string): boolean => {
-    return !isWeekendDay(day) || isCurrentWeekendWeek(day, today) || scheduledDays.has(day);
-  };
-
   const selectDay = (day: string) => {
     setSelectedBlockKey(null);
     setSelectedDay(day);
     void ensureWeek(ymdKey(mondayOfYmd(parseYmdKey(day))));
   };
 
-  const shiftDay = (delta: 1 | -1) => {
-    let next = parseYmdKey(selectedDay);
-    for (let i = 0; i < 7; i++) {
-      next = addDaysYmd(next, delta);
-      const key = ymdKey(next);
-      if (isVisiblePlanDay(key)) {
-        selectDay(key);
-        return;
-      }
+  const previousDay = adjacentPlanDay(selectedDay, -1, today, scheduledDays);
+  const nextDay = adjacentPlanDay(selectedDay, 1, today, scheduledDays);
+  const dayOfWeek = (step: SwipeStep) => ymdKey(addDaysYmd(parseYmdKey(monday), step * 7));
+  const monthDay = (step: SwipeStep) => shiftMonth(selectedDay, step);
+  const calendarDate = (step: SwipeStep) => activeCalendarView === 'day' ? step < 0 ? previousDay : nextDay
+    : activeCalendarView === 'week' ? dayOfWeek(step) : monthDay(step);
+  const changeCalendarDate = (step: SwipeStep) => selectDay(calendarDate(step));
+  const activeCalendarKey = activeCalendarView === 'week' ? monday : selectedDay;
+  const hiddenModuleKeys = new Set(settings.hiddenModules);
+  const onToggleModule = setConfirmModuleKey;
+  const openCalendarDay = (day: string) => { selectDay(day); setCalendarView('day'); };
+  const selectEntry = (entry: ScheduleEntry) => entry.feedPostId ? openFeedPost(entry.feedPostId) : setSelectedBlockKey(blockKey(entry));
+
+  const calendarContent = (date: string) => {
+    switch (activeCalendarView) {
+      case 'day':
+        return <DayView entries={entriesByDay[date] ?? []}
+          active={inCalendar && date === selectedDay} onMensaAtBottom={setMensaAtBottom}
+          hiddenModuleKeys={hiddenModuleKeys} onToggleModule={onToggleModule}
+          dining={settings.mensaEnabled ? {
+            ...dining, selectedDay: date, homeSite: settings.apiSelection?.site,
+            onSelectSite: (site) => void applySettings({ ...settings, mensaEnabled: true, mensaAuto: false, mensa: site }),
+          } : null}
+          onSelectEntry={selectEntry} selectedDay={date} onShowNextWeek={showNextWeek}
+          onRefresh={refresh} refreshing={refreshing} />;
+      case 'month':
+        return <MonthView selectedDay={date} today={today} entriesByDay={entriesByDay}
+          onSelectDay={(day) => setCalendarDetails({ day, scope: 'day' })} onShiftMonth={changeCalendarDate} />;
+      case 'week':
+        return <WeekView weekDays={weekDaysFor(date)} entriesByDay={entriesByDay} today={today} now={now}
+          hourHeight={settings.calendarHourHeight} scheduledDays={scheduledDays} hiddenModuleKeys={hiddenModuleKeys} onToggleModule={onToggleModule}
+          onHourHeightChange={(newHeight) => void applySettings({ ...settings, calendarHourHeight: newHeight })}
+          onOpenDay={openCalendarDay} onSelectEntries={(day, selectedEntries) => setCalendarDetails({ day, scope: 'selection', entries: selectedEntries })}
+          onSwipeWeek={changeCalendarDate} />;
     }
   };
 
@@ -533,8 +616,59 @@ export function App() {
     setShowSettings(true);
   };
 
+  const mainTabs: PlannerTab[] = ['calendar', ...(showFeed ? ['feed' as const] : []), 'dualis', ...(showMailTab ? ['mail' as const] : [])];
+  const visibleTab: PlannerTab = section === 'settings' ? 'calendar' : section;
+  const activeTabIndex = Math.max(0, mainTabs.indexOf(visibleTab));
+  const tabContent = (tab: PlannerTab) => {
+    switch (tab) {
+      case 'mail': return <MailView site={primarySettings?.apiSelection?.site ?? ''} nativeNavigation={nativeUI} active={inMail} prepare={inDualis || inMail} />;
+      case 'feed': return <Suspense fallback={<p className="splash">Feed wird geladen …</p>}>
+        <FeedView ref={feedNavigation} active={inFeed} account={campusFeed} now={now.getTime()} site={primarySettings?.apiSelection?.site}
+          primaryCourse={primaryFeedCourse} primaryCourseReady={primaryFeedCourseReady} primaryCourseError={primaryFeedCourseError}
+          requestedPost={requestedFeedPost} consumeRequestedPost={setRequestedFeedPost}
+          accountOpen={feedAccountOpen} onAccountOpenChange={setFeedAccountOpen} onOpenPost={openFeedPost}
+          onCalendar={startsAt => { selectTab('calendar'); openCalendarDay(berlinDayKey(new Date(startsAt))); }} />
+      </Suspense>;
+      case 'dualis': return (dualisPrepared || inDualis || inFeed) && (dualisLoggedIn
+        ? <DualisPager dualis={dualis} site={primarySettings?.apiSelection?.site} page={dualisPage} onChange={setDualisPage} />
+        : <DualisView dualis={dualis} site={primarySettings?.apiSelection?.site} page={dualisPage} />);
+      case 'calendar': return selectedBlock
+        ? <CourseView entries={blockEntries} today={today} onOpenDay={openCalendarDay} onBack={() => setSelectedBlockKey(null)} />
+        : <>
+          <div className={`app__viewbar${offline ? ' is-offline' : ''}`}>
+            {offline && (
+              <div className="app__offline" aria-label="Offline - gespeicherter Stand wird angezeigt.">Offline</div>
+            )}
+            <nav className="segmented segmented--top" aria-label="Kalenderansicht"
+              data-view={activeCalendarView}>
+              <span className="calendar-view-indicator" aria-hidden="true" />
+              <button className={activeCalendarView === 'day' ? 'is-active' : ''} onClick={() => setCalendarView('day')}>
+                Tag
+              </button>
+              <button className={activeCalendarView === 'week' ? 'is-active' : ''} onClick={() => setCalendarView('week')}>
+                Woche
+              </button>
+              <button className={activeCalendarView === 'month' ? 'is-active' : ''} onClick={() => setCalendarView('month')}>
+                Monat
+              </button>
+            </nav>
+          </div>
+          {activeCalendarView === 'day' && <WeekStrip ref={weekStrip}
+            monday={monday} selected={selectedDay} previous={previousDay} next={nextDay} today={today}
+            busyDays={busyDays} scheduledDays={scheduledDays} onSelect={selectDay} onWeekChange={selectDay} />}
+          <SwipeTrack key={activeCalendarView} activeKey={activeCalendarView === 'month' ? selectedMonth : activeCalendarKey} disabled={!inCalendar || interactionBlocked}
+            onChange={changeCalendarDate} onMovement={(offset, width) => weekStrip.current?.move(offset, width)}
+            panes={([-1, 0, 1] as const).map(step => {
+              const date = step ? calendarDate(step) : activeCalendarKey;
+              return { key: activeCalendarView === 'month' ? date.slice(0, 7) : date, position: step, content: calendarContent(date) };
+            })}
+          />
+        </>;
+    }
+  };
+
   return (
-    <div className={`app${nativeUI ? ' app--native-tabs' : ''}`}>
+    <div className={`app${nativeUI ? ' app--native-tabs' : ''}${inFeed ? ' app--feed-tab' : ''}${showMensaBackground ? ' app--mensa-bottom' : ''}`}>
       {!nativeUI && <header className="app__header">
         <div className="app__date">
           {((inCalendar && selectedBlock) || inSettings) && (
@@ -599,7 +733,15 @@ export function App() {
               </button>}
             </>
           )}
-          {!inSettings && (
+          {inFeed && <button type="button" className="iconbtn" aria-label="Feed-Konto" aria-haspopup="dialog"
+            onClick={() => setFeedAccountOpen(true)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <circle cx="12" cy="9" r="2.5" />
+              <path d="M6 18a6 6 0 0 1 12 0" />
+            </svg>
+          </button>}
+          {!inSettings && !inFeed && (
             <button className="iconbtn" aria-label="Einstellungen" onClick={openSettings}>
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <circle cx="12" cy="12" r="3" />
@@ -616,47 +758,7 @@ export function App() {
         </p>
       )}
 
-      {/* Kontextueller Segment-Umschalter für die Unteransicht */}
-      {inCalendar && !selectedBlock && (
-        <div className={`app__viewbar${offline ? ' is-offline' : ''}`}>
-          {offline && (
-            <div className="app__offline" aria-label="Offline - gespeicherter Stand wird angezeigt.">Offline</div>
-          )}
-          <nav className="segmented segmented--top" aria-label="Kalenderansicht">
-            <button className={activeCalendarView === 'day' ? 'is-active' : ''} onClick={() => setCalendarView('day')}>
-              Tag
-            </button>
-            <button className={activeCalendarView === 'week' ? 'is-active' : ''} onClick={() => setCalendarView('week')}>
-              Woche
-            </button>
-            <button className={activeCalendarView === 'month' ? 'is-active' : ''} onClick={() => setCalendarView('month')}>
-              Monat
-            </button>
-          </nav>
-        </div>
-      )}
-      {inDualis && dualisLoggedIn && (
-        <div className="dualis__subnav">
-          <nav className="segmented" aria-label="Dualis-Ansicht">
-            <button className={dualisPage === 'overview' ? 'is-active' : ''} onClick={() => setDualisPage('overview')}>
-              Übersicht
-            </button>
-            <button className={dualisPage === 'exams' ? 'is-active' : ''} onClick={() => setDualisPage('exams')}>
-              Prüfungen
-            </button>
-          </nav>
-          <button className="iconbtn dualis__logoutbtn" aria-label="Abmelden" onClick={() => void dualis.logout()}>
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-              <path d="m16 17 5-5-5-5" />
-              <path d="M21 12H9" />
-            </svg>
-          </button>
-        </div>
-      )}
-
-      {/* Inhalt */}
-      {inSettings ? (
+      {inSettings && (
         nativeUI && iosModuleScope ? <NativeModuleSelection
           key={settings.apiSelection?.course ?? settings.raplaLink}
           ref={nativeModuleActions}
@@ -678,84 +780,29 @@ export function App() {
           onChange={applySettingsViewChange}
           onChangeSource={() => setAddingCourse(true)}
           onClose={closeSettings}
+          usageAvailable={usageEnabled}
         />
-      ) : inMail ? (
-        <MailView site={primarySettings?.apiSelection?.site ?? ''} nativeNavigation={nativeUI} />
-      ) : inCalendar && selectedBlock ? (
-        <CourseView
-          entries={blockEntries}
-          today={today}
-          onOpenDay={(day) => {
-            selectDay(day);
-            setCalendarView('day');
-          }}
-          onBack={() => setSelectedBlockKey(null)}
-        />
-      ) : inCalendar && activeCalendarView === 'day' ? (
-        <>
-          <WeekStrip
-            monday={monday}
-            selected={selectedDay}
-            today={today}
-            busyDays={busyDays}
-            scheduledDays={scheduledDays}
-            onSelect={selectDay}
-            onWeekChange={(newMonday) => selectDay(newMonday)}
-          />
-          <DayView
-            entries={dayEntries}
-            hiddenModuleKeys={new Set(settings.hiddenModules)}
-            onToggleModule={(mKey) => setConfirmModuleKey(mKey)}
-            dining={settings.mensaEnabled ? {
-              ...dining,
-              selectedDay,
-              homeSite: settings.apiSelection?.site,
-              onSelectSite: (site) => void applySettings({
-                ...settings,
-                mensaEnabled: true,
-                mensaAuto: false,
-                mensa: site,
-              }),
-            } : null}
-            onSelectEntry={(entry) => setSelectedBlockKey(blockKey(entry))}
-            onSwipeDay={shiftDay}
-            selectedDay={selectedDay}
-            onShowNextWeek={showNextWeek}
-            onRefresh={refresh}
-            refreshing={refreshing}
-          />
-        </>
-      ) : inCalendar && activeCalendarView === 'month' ? (
-        <MonthView selectedDay={selectedDay} today={today} entriesByDay={entriesByDay}
-          onSelectDay={(day) => setCalendarDetails({ day, scope: 'day' })}
-          onShiftMonth={(delta) => selectDay(shiftMonth(selectedDay, delta))} />
-      ) : inCalendar ? (
-        <WeekView
-          weekDays={weekDays}
-          entriesByDay={entriesByDay}
-          today={today}
-          hourHeight={settings.calendarHourHeight}
-          now={now}
-          scheduledDays={scheduledDays}
-          hiddenModuleKeys={new Set(settings.hiddenModules)}
-          onToggleModule={(mKey) => setConfirmModuleKey(mKey)}
-          onHourHeightChange={(newHeight) => void applySettings({ ...settings, calendarHourHeight: newHeight })}
-          onOpenDay={(day) => {
-            selectDay(day);
-            setCalendarView('day');
-          }}
-          onSelectEntries={(day, selectedEntries) => setCalendarDetails({ day, scope: 'selection', entries: selectedEntries })}
-          onSwipeWeek={(delta) => selectDay(ymdKey(addDaysYmd(parseYmdKey(monday), delta * 7)))}
-        />
-      ) : (
-        <DualisView dualis={dualis} site={primarySettings?.apiSelection?.site} page={dualisPage} />
       )}
+
+      <div className="app__tab-content" hidden={inSettings}>
+        <SwipeTrack kind="tabs" activeKey={visibleTab} disabled={interactionBlocked || inSettings || (inFeed && feedAccountOpen) || (!inFeed && !inDualis)}
+          canStart={(step, target) => !(inDualis && step === -1 && !showFeed) && canSwipeMainTab(step, target)}
+          onChange={(step) => {
+            const target = mainTabs[activeTabIndex + step];
+            if (target) selectTab(target);
+          }}
+          onMovement={(offset, width) => {
+            if (mailProvider && (inDualis || inMail)) moveEmbeddedMail(inMail ? 0 : Math.max(0, 1 + Math.min(0, offset) / (width || 1)), inMail);
+          }}
+          panes={mainTabs.map((tab, index) => ({ key: tab, position: index - activeTabIndex, content: tabContent(tab) }))} />
+      </div>
 
       {calendarDetails && inCalendar && (activeCalendarView === 'week' || activeCalendarView === 'month') && (
         <WeekEventSheet day={calendarDetails.day} scope={calendarDetails.scope}
           onToggleModule={setConfirmModuleKey} hiddenModuleKeys={new Set(settings.hiddenModules)}
           entries={calendarDetails.scope === 'day' ? entriesByDay[calendarDetails.day] ?? [] : calendarDetails.entries}
           onClose={() => setCalendarDetails(null)}
+          onOpenFeed={openFeedPost}
           onOpenDay={(day) => { setCalendarDetails(null); selectDay(day); setCalendarView('day'); }} />
       )}
 
@@ -814,6 +861,12 @@ export function App() {
           </svg>
           <span>Kalender</span>
         </button>
+        {showFeed && <button type="button" className={`tabbar__item${inFeed ? ' is-active' : ''}`}
+          aria-current={inFeed ? 'page' : undefined} onClick={() => selectTab('feed')}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 8h8m-8 4h8m-8 4h5" />
+          </svg><span>Feed</span>
+        </button>}
         <button
           className={`tabbar__item${inDualis ? ' is-active' : ''}`}
           onClick={() => selectTab('dualis')}
@@ -835,6 +888,7 @@ export function App() {
             <span>Mail</span>
           </button>
         )}
+
       </nav>}
     </div>
   );

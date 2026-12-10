@@ -7,4 +7,5 @@
     <color name="planner_active_tab">#303030</color>
     <color name="planner_active_tab_content">#FF8995</color>
     <color name="planner_divider">#333333</color>
+    <color name="planner_mensa_surface">#191E26</color>
 </resources>

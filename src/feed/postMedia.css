@@ -1,0 +1,38 @@
+.feed-gallery { position: relative; }
+.feed-slides { display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.feed-slides::-webkit-scrollbar { display: none; }
+.feed-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; aspect-ratio: 1.62; background: var(--feed-fill, var(--tint)); }
+.feed-slide img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+.feed-gallery-count { position: absolute; top: 8px; right: 8px; padding: 3px 7px; color: #fff; background: #000a; border-radius: 999px; font-size: 11px; pointer-events: none; }
+.feed-dots { display: flex; justify-content: center; height: 26px; }
+.feed-dots button { display: grid; place-items: center; width: 34px; min-height: 26px; border: 0; background: transparent; cursor: pointer; }
+.feed-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3, var(--muted)); opacity: .5; }
+.feed-dots [aria-current='true'] span { background: var(--accent); opacity: 1; width: 7px; height: 7px; }
+.feed-gallery-edit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
+
+.feed-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; }
+.feed-tile {
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; text-align: start;
+  gap: 2px; min-width: 0; aspect-ratio: 1; position: relative; padding: 8px;
+  border-radius: 5px; overflow: hidden; background: var(--bg, var(--tint)); color: var(--ink); border: 0; cursor: pointer;
+}
+.feed-tile[data-kind='event'] { background: var(--feed-pink, var(--soft-error)); }
+.feed-tile img { width: 100%; height: 100%; display: block; object-fit: cover; position: absolute; inset: 0; }
+.feed-tile-excerpt {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; align-content: start;
+  gap: 6px; padding: 9px;
+  background: var(--bg, var(--tint));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 11%, var(--bg, var(--tint))), var(--bg, var(--tint)) 85%);
+}
+.feed-tile-excerpt > svg { width: 16px; height: 16px; color: var(--accent-strong, var(--accent)); }
+.feed-tile-excerpt strong {
+  align-self: start; min-width: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.22;
+}
+.feed-tile-excerpt small { font-size: 10px; line-height: 1; }
+@media (max-width: 350px) {
+  .feed-tile-excerpt { gap: 4px; padding: 7px; }
+  .feed-tile-excerpt strong { -webkit-line-clamp: 3; }
+}
+.feed-tile-mark { position: absolute; top: 5px; right: 5px; padding: 3px; background: #000a; color: #fff; border-radius: 5px; }
+.feed-tile-mark svg { width: 14px; height: 14px; }

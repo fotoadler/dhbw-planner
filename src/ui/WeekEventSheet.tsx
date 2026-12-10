@@ -11,12 +11,13 @@ interface Props {
   entries: ScheduleEntry[];
   onClose: () => void;
   onOpenDay: (day: string) => void;
+  onOpenFeed?: (id: string) => void;
   scope?: 'selection' | 'day';
   onToggleModule?: (moduleKey: string) => void;
   hiddenModuleKeys?: Set<string>;
 }
 
-export function WeekEventSheet({ day, entries, onClose, onOpenDay, scope = 'selection', onToggleModule, hiddenModuleKeys }: Props) {
+export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, scope = 'selection', onToggleModule, hiddenModuleKeys }: Props) {
   const sortedEntries = [...entries].sort((a, b) => a.start.getTime() - b.start.getTime());
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -106,6 +107,8 @@ export function WeekEventSheet({ day, entries, onClose, onOpenDay, scope = 'sele
               {entry.lecturers.length > 0 && <p>{entry.lecturers.join(', ')}</p>}
               {entry.course && <p>Kurs: {entry.course}</p>}
               {entry.extra && <p>{entry.extra}</p>}
+              {entry.feedPostId && onOpenFeed && <button type="button" className="weekdetails__module-action"
+                onClick={() => onOpenFeed(entry.feedPostId!)}>Beitrag öffnen</button>}
               {onToggleModule && entry.course?.trim() && entry.type !== 'holiday' && <button
                 type="button" className="weekdetails__module-action"
                 aria-label={`${hiddenModuleKeys?.has(scheduleModuleKey(entry)) ? 'Modul einblenden' : 'Modul ausblenden'}: ${entry.title}`}

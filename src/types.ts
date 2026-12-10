@@ -1,7 +1,7 @@
 import { isExamTitle, isOnlineTitle } from './schedule/entryType';
 
 /** Veranstaltungstyp — sinngemäß aus der alten App übernommen. */
-export type EntryType = 'lecture' | 'exam' | 'online' | 'holiday' | 'unknown';
+export type EntryType = 'lecture' | 'exam' | 'online' | 'holiday' | 'campus' | 'unknown';
 
 /** Ein geparster Rapla-Termin. `start`/`end` sind UTC-Instants (Wandzeit Europe/Berlin). */
 export interface ScheduleEntry {
@@ -15,6 +15,8 @@ export interface ScheduleEntry {
   lecturers: string[];
   /** Kurscode (z. B. "DH-WINF24A"), falls vorhanden. */
   course?: string;
+  /** Beitrag einer Veranstaltung, für die sich die Person angemeldet hat. */
+  feedPostId?: string;
   /** 0..n Räume aus den <span class="resource">-Elementen. */
   rooms: string[];
   type: EntryType;

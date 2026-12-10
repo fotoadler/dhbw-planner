@@ -45,6 +45,9 @@ public class EmbeddedMailPlugin extends Plugin {
 
     private WebView mailWebView;
     private boolean extendsBackground;
+    private boolean presentationActive;
+    private boolean pageReady;
+    private float presentationFraction = 1;
     private int appearanceRequest;
     private int bottomInsetDp = DEFAULT_BOTTOM_INSET_DP;
 
@@ -53,7 +56,10 @@ public class EmbeddedMailPlugin extends Plugin {
     private final View.OnLayoutChangeListener hostLayoutListener = (
         view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom
     ) -> {
-        if (view instanceof ViewGroup) positionWebView((ViewGroup) view);
+        if (view instanceof ViewGroup) {
+            positionWebView((ViewGroup) view);
+            applyPresentation();
+        }
     };
 
     @PluginMethod
@@ -111,21 +117,48 @@ public class EmbeddedMailPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void move(PluginCall call) {
+        Double fraction = call.getDouble("fraction");
+        boolean active = Boolean.TRUE.equals(call.getBoolean("active", false));
+        getActivity().runOnUiThread(() -> {
+            if (presentationActive != active) {
+                if (!active) {
+                    dismissKeyboard();
+                    appearanceRequest++;
+                    publishBackground(null);
+                }
+            }
+            boolean becameActive = active && !presentationActive;
+            presentationFraction = fraction != null && Double.isFinite(fraction)
+                ? (float) Math.max(0, Math.min(1, fraction)) : 1;
+            presentationActive = active;
+            applyPresentation();
+            if (becameActive && mailWebView != null && pageReady) readPageBackground(mailWebView, mailWebView.getUrl());
+            call.resolve();
+        });
+    }
+
+    private void dismissKeyboard() {
+        if (mailWebView != null && mailWebView.hasFocus()) {
+            var controller = ViewCompat.getWindowInsetsController(mailWebView);
+            if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
+            mailWebView.clearFocus();
+        }
+    }
+
+    @PluginMethod
     public void close(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             appearanceRequest++;
             extendsBackground = false;
+            pageReady = false;
             publishBackground(null);
             if (mailWebView != null) {
                 mailWebView.removeCallbacks(revealTimeout);
                 if (mailWebView.getParent() instanceof ViewGroup) {
                     ViewGroup host = (ViewGroup) mailWebView.getParent();
                     host.removeOnLayoutChangeListener(hostLayoutListener);
-                    if (mailWebView.hasFocus()) {
-                        var controller = ViewCompat.getWindowInsetsController(mailWebView);
-                        if (controller != null) controller.hide(WindowInsetsCompat.Type.ime());
-                        mailWebView.clearFocus();
-                    }
+                    dismissKeyboard();
                     host.removeView(mailWebView);
                 }
             }
@@ -163,7 +196,8 @@ public class EmbeddedMailPlugin extends Plugin {
 
     private void hideWebView() {
         if (mailWebView == null) return;
-        mailWebView.setVisibility(View.INVISIBLE);
+        pageReady = false;
+        applyPresentation();
         mailWebView.removeCallbacks(revealTimeout);
         mailWebView.postDelayed(revealTimeout, REVEAL_TIMEOUT_MS);
     }
@@ -171,13 +205,21 @@ public class EmbeddedMailPlugin extends Plugin {
     private void revealWebView() {
         if (mailWebView == null || mailWebView.getParent() == null) return;
         mailWebView.removeCallbacks(revealTimeout);
-        if (mailWebView.getVisibility() != View.VISIBLE) {
-            mailWebView.setVisibility(View.VISIBLE);
-        }
+        pageReady = true;
+        applyPresentation();
+    }
+
+    private void applyPresentation() {
+        if (mailWebView == null || !(mailWebView.getParent() instanceof ViewGroup)) return;
+        ViewGroup host = (ViewGroup) mailWebView.getParent();
+        mailWebView.setTranslationX(presentationFraction * host.getWidth());
+        mailWebView.setVisibility(pageReady && (presentationActive || presentationFraction < 1) ? View.VISIBLE : View.INVISIBLE);
+        mailWebView.setImportantForAccessibility(presentationActive
+            ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
     private void readPageBackground(WebView view, String url) {
-        if (!extendsBackground || view.getParent() == null || url == null || !url.equals(view.getUrl())) return;
+        if (!presentationActive || !extendsBackground || view.getParent() == null || url == null || !url.equals(view.getUrl())) return;
         int request = ++appearanceRequest;
         view.evaluateJavascript(PAGE_BACKGROUND, value -> {
             if (request != appearanceRequest || !url.equals(view.getUrl()) || "null".equals(value)) return;
@@ -197,7 +239,12 @@ public class EmbeddedMailPlugin extends Plugin {
     }
 
     private WebView createWebView() {
-        WebView view = new WebView(getContext());
+        WebView view = new WebView(getContext()) {
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                return presentationActive && super.dispatchTouchEvent(event);
+            }
+        };
         view.setBackgroundColor(Color.WHITE);
         view.setVisibility(View.INVISIBLE);
         view.setWebViewClient(new WebViewClient() {

@@ -1,0 +1,7 @@
+.feed-form fieldset input.feed-readonly[readonly] {
+  background: var(--tint, var(--line));
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface, var(--bg)));
+  color: var(--feed-muted, var(--muted));
+  cursor: default;
+}
+.feed-member-add { margin-block-start: 8px; }

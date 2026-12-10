@@ -1,14 +1,16 @@
 PODS:
-  - Capacitor (7.6.7):
+  - Capacitor (7.6.11):
     - CapacitorCordova
   - CapacitorApp (7.1.2):
     - Capacitor
-  - CapacitorCordova (7.6.7)
+  - CapacitorCordova (7.6.11)
   - CapacitorHaptics (7.0.5):
     - Capacitor
   - CapacitorLocalNotifications (7.0.7):
     - Capacitor
   - CapacitorPreferences (7.0.4):
+    - Capacitor
+  - CapacitorPushNotifications (7.0.7):
     - Capacitor
   - CapacitorStatusBar (7.0.6):
     - Capacitor
@@ -18,10 +20,6 @@ PODS:
     - Capacitor
   - DhbwCapacitorCalendarSync (0.1.0):
     - Capacitor
-  - DhbwCapacitorCommunityMessaging (0.1.0):
-    - Capacitor
-    - FirebaseCore (~> 11.0)
-    - FirebaseMessaging (~> 11.0)
   - DhbwCapacitorCourseLiveActivity (0.1.0):
     - Capacitor
   - DhbwCapacitorEmbeddedMail (0.1.0):
@@ -53,28 +51,28 @@ PODS:
   - GoogleDataTransport (10.1.1):
     - nanopb (~> 3.30910.0)
     - PromisesObjC (~> 2.4)
-  - GoogleUtilities/AppDelegateSwizzler (8.1.2):
+  - GoogleUtilities/AppDelegateSwizzler (8.1.5):
     - GoogleUtilities/Environment
     - GoogleUtilities/Logger
     - GoogleUtilities/Network
     - GoogleUtilities/Privacy
-  - GoogleUtilities/Environment (8.1.2):
+  - GoogleUtilities/Environment (8.1.5):
     - GoogleUtilities/Privacy
-  - GoogleUtilities/Logger (8.1.2):
+  - GoogleUtilities/Logger (8.1.5):
     - GoogleUtilities/Environment
     - GoogleUtilities/Privacy
-  - GoogleUtilities/Network (8.1.2):
+  - GoogleUtilities/Network (8.1.5):
     - GoogleUtilities/Logger
     - "GoogleUtilities/NSData+zlib"
     - GoogleUtilities/Privacy
     - GoogleUtilities/Reachability
-  - "GoogleUtilities/NSData+zlib (8.1.2)":
+  - "GoogleUtilities/NSData+zlib (8.1.5)":
     - GoogleUtilities/Privacy
-  - GoogleUtilities/Privacy (8.1.2)
-  - GoogleUtilities/Reachability (8.1.2):
+  - GoogleUtilities/Privacy (8.1.5)
+  - GoogleUtilities/Reachability (8.1.5):
     - GoogleUtilities/Logger
     - GoogleUtilities/Privacy
-  - GoogleUtilities/UserDefaults (8.1.2):
+  - GoogleUtilities/UserDefaults (8.1.5):
     - GoogleUtilities/Logger
     - GoogleUtilities/Privacy
   - nanopb (3.30910.0):
@@ -91,15 +89,16 @@ DEPENDENCIES:
   - "CapacitorHaptics (from `../../node_modules/@capacitor/haptics`)"
   - "CapacitorLocalNotifications (from `../../node_modules/@capacitor/local-notifications`)"
   - "CapacitorPreferences (from `../../node_modules/@capacitor/preferences`)"
+  - "CapacitorPushNotifications (from `../../node_modules/@capacitor/push-notifications`)"
   - "CapacitorStatusBar (from `../../node_modules/@capacitor/status-bar`)"
   - "CapgoNativePurchases (from `../../node_modules/@capgo/native-purchases`)"
   - DhbwCapacitorAppReview (from `../../plugins/capacitor-app-review`)
   - DhbwCapacitorCalendarSync (from `../../plugins/capacitor-calendar-sync`)
-  - DhbwCapacitorCommunityMessaging (from `../../plugins/capacitor-community-messaging`)
   - DhbwCapacitorCourseLiveActivity (from `../../plugins/capacitor-course-live-activity`)
   - DhbwCapacitorEmbeddedMail (from `../../plugins/capacitor-embedded-mail`)
   - DhbwCapacitorSecureStorage (from `../../plugins/capacitor-secure-storage`)
   - DhbwCapacitorWatchSync (from `../../plugins/capacitor-watch-sync`)
+  - FirebaseMessaging (~> 11.0)
 
 SPEC REPOS:
   trunk:
@@ -125,6 +124,8 @@ EXTERNAL SOURCES:
     :path: "../../node_modules/@capacitor/local-notifications"
   CapacitorPreferences:
     :path: "../../node_modules/@capacitor/preferences"
+  CapacitorPushNotifications:
+    :path: "../../node_modules/@capacitor/push-notifications"
   CapacitorStatusBar:
     :path: "../../node_modules/@capacitor/status-bar"
   CapgoNativePurchases:
@@ -133,8 +134,6 @@ EXTERNAL SOURCES:
     :path: "../../plugins/capacitor-app-review"
   DhbwCapacitorCalendarSync:
     :path: "../../plugins/capacitor-calendar-sync"
-  DhbwCapacitorCommunityMessaging:
-    :path: "../../plugins/capacitor-community-messaging"
   DhbwCapacitorCourseLiveActivity:
     :path: "../../plugins/capacitor-course-live-activity"
   DhbwCapacitorEmbeddedMail:
@@ -145,17 +144,17 @@ EXTERNAL SOURCES:
     :path: "../../plugins/capacitor-watch-sync"
 
 SPEC CHECKSUMS:
-  Capacitor: 8ef25ba872436d2c5ac2a4791f7255529bdcd93b
+  Capacitor: 250655b65c8096215ac00b830c54cfb191c6d863
   CapacitorApp: f01a913211780e0718dae9750442c3e23f96e106
-  CapacitorCordova: 139e2ed3d91c54b5aeae7941135c9f9aefc6da1d
+  CapacitorCordova: 80bf3c6082e7a03b1dbbef63ffe2b33534a07581
   CapacitorHaptics: 1b145fa83c622e5383a3bac04ea81e2514f0b0f5
   CapacitorLocalNotifications: 71124afe526ac00585314bff34651bd023f86e37
   CapacitorPreferences: 69d9991307507aeab8ef8019c10b9babfda0e9ca
+  CapacitorPushNotifications: 0527809a9619ed775439d5ab2c2d996122b48319
   CapacitorStatusBar: 416e9e53fd6397e668d4a181cd2131617d949bd6
   CapgoNativePurchases: d7414b594b3dd0c5871c165ebcedf59029e383b4
   DhbwCapacitorAppReview: b3896e4e6ba8817568a07127857ae016eec89b23
   DhbwCapacitorCalendarSync: 16d0759c39a2576ff7d5eb65c74fdafcea4aabed
-  DhbwCapacitorCommunityMessaging: ba5f1d98f6423195e583f5b017d93b74248b7bcb
   DhbwCapacitorCourseLiveActivity: 1e8360e163b9ab5c59e95d4c75111c3934c3d3e2
   DhbwCapacitorEmbeddedMail: 76db687861342708c08840c943675e94a5601810
   DhbwCapacitorSecureStorage: f0fdfb0914750fc61e410697dbe5074b212d3a88
@@ -165,10 +164,10 @@ SPEC CHECKSUMS:
   FirebaseInstallations: 317270fec08a5d418fdbc8429282238cab3ac843
   FirebaseMessaging: 3b26e2cee503815e01c3701236b020aa9b576f09
   GoogleDataTransport: a24e58982ab3ba2f64d79613e027fe7f57e88539
-  GoogleUtilities: 766ace00c6b10d8148408f329d10c4f051931850
+  GoogleUtilities: 7dc09b3fa9ecb5c2298b952313d14628b61b9da3
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
 
-PODFILE CHECKSUM: ecae5731f2778e0cd38f038bbca5fbfcffc38f84
+PODFILE CHECKSUM: 6f2179fd975751cdf93f371c84b43036c60fd8c3
 
 COCOAPODS: 1.16.2

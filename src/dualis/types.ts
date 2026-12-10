@@ -10,6 +10,7 @@ export interface DualisSessionUrls {
   courseResults?: string;
   studentResults?: string;
   monthlySchedule?: string;
+  documents?: string;
   logout?: string;
   semesters: Record<string, string>;
 }
@@ -47,4 +48,16 @@ export interface DualisDashboard {
   summary: DualisStudySummary | null;
   modules: DualisModule[];
   semesters: string[];
+}
+
+export interface DualisDocument {
+  id: string;
+  title: string;
+  date: string;
+  time: string;
+}
+
+export interface DualisDocumentPdf {
+  title: string;
+  base64: string;
 }

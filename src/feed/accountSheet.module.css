@@ -1,0 +1,58 @@
+.sheet {
+  position: fixed;
+  inset: auto 0 var(--sheet-keyboard, 0px);
+  width: min(100%, 480px);
+  max-width: none;
+  height: min(var(--sheet-content-height, 210px), calc(var(--sheet-visible-height, 100dvh) - 48px));
+  max-height: none;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  transition: height 230ms cubic-bezier(.2,.7,.2,1);
+}
+.sheet:focus { outline: none; }
+.sheet[open] { animation: account-sheet-in 230ms cubic-bezier(.2,.7,.2,1) both; }
+.sheet::backdrop { background: rgb(0 0 0 / 36%); }
+@keyframes account-sheet-in { from { transform: translateY(100%); } }
+
+.surface { height: 100%; }
+.surface > .pane { background: var(--bg); }
+.header { flex: none; padding: 0 12px 4px; border-bottom: 1px solid var(--line); }
+.grabber { display: grid; place-items: center; height: 17px; touch-action: none; }
+.grabber::before { content: ''; width: 32px; height: 4px; border-radius: 2px; background: var(--ink); opacity: .24; }
+.title { display: flex; gap: 3px; align-items: center; }
+.title h2 { margin: 0; padding-left: 6px; font-size: 18px; flex: 1; }
+.title button { border: 0; background: transparent; }
+.scroll { flex: 1; overflow: auto; overscroll-behavior: contain; min-height: 0; }
+.content { padding: 10px 14px max(14px, var(--planner-system-bottom, env(safe-area-inset-bottom))); display: grid; gap: 9px; }
+.menu, .list, .pushPanel, .requestStatus:not(:empty) {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.list { margin: 0; padding: 0; list-style: none; }
+.list > * + *, .menu > * + * { border-top: 1px solid var(--line); }
+.row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 49px; padding: 8px 12px;
+  border-radius: 0; text-align: left; font: inherit;
+}
+a.row { color: inherit; text-decoration: none; }
+:is(button, a).row:active, :is(button, a).row:hover { background: var(--bg-soft); }
+:is(button, a).row:focus-visible { outline-offset: -2px; }
+.rowIcon { width: 31px; height: 31px; flex: 0 0 31px; display: grid; place-items: center; color: var(--accent-strong); }
+.rowText { display: grid; gap: 3px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rowText strong { font-weight: 640; }
+.chevron { display: flex; color: var(--feed-muted); transform: rotate(180deg); }
+.chevron svg { width: 16px; }
+.account { display: grid; gap: 12px; }
+.pushPanel, .requestStatus:not(:empty) { padding: 10px 12px; }
+.requestStatus:empty { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .sheet:focus { outline: none; }
+  .sheet[open] { transition: none; animation: none; }
+}

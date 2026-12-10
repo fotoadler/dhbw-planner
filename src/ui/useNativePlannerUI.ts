@@ -5,7 +5,7 @@ import type { NativeModulesModel } from '../features/study-options/components/Na
 import { SUPPORT_COPY } from '../support/products';
 import { CALENDAR_VIEW_OPTIONS, mensaOptions, mensaValue, settingsLinks, THEME_OPTIONS } from './settingsControls';
 
-export type PlannerTab = 'calendar' | 'dualis' | 'mail';
+export type PlannerTab = 'calendar' | 'dualis' | 'mail' | 'feed';
 
 type Header = {
   title: string;
@@ -14,6 +14,7 @@ type Header = {
   today: boolean;
   share: boolean;
   showSettings: boolean;
+  showFeedAccount?: boolean;
   hiddenModules?: { count: number; showing: boolean };
   profiles?: { id: string; label: string; primary: boolean; selected: boolean }[];
 };
@@ -54,8 +55,8 @@ export function settingsPresentation(settings: AppSettings, updatedAt: Date | nu
 type NativePlannerModel = {
   theme: AppSettings['themeMode'];
   header: Header | null;
-  tabs: { selected: PlannerTab | null; visible: boolean; mailLabel?: string; blocked: boolean };
-  settings: (ReturnType<typeof settingsPresentation> & { raplaError: boolean; restoreBusy: boolean; restoreMessage: string }) | null;
+  tabs: { selected: PlannerTab | null; visible: boolean; mailLabel?: string; feedEnabled?: boolean; blocked: boolean; mensaBackground: boolean; feedAccountOpen?: boolean };
+  settings: (ReturnType<typeof settingsPresentation> & { raplaError: boolean; restoreBusy: boolean; restoreMessage: string; usageAvailable?: boolean }) | null;
   modules: NativeModulesModel | null;
   settingsPreviewVisible: boolean;
 };

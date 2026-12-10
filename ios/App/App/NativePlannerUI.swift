@@ -7,6 +7,8 @@ struct PlannerUIModel: Decodable {
         let selected: String?
         let visible: Bool
         let mailLabel: String?
+        let feedEnabled: Bool?
+        let feedAccountOpen: Bool?
         let blocked: Bool
     }
 
@@ -27,6 +29,7 @@ struct PlannerUIModel: Decodable {
         let today: Bool
         let share: Bool
         let showSettings: Bool
+        let showFeedAccount: Bool?
         let hiddenModules: HiddenModules?
         let profiles: [Profile]?
     }
@@ -52,7 +55,7 @@ final class NativePlannerUIPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let shell = self.bridge?.viewController?.parent as? PlannerShellController else {
+            guard let self, let shell = (self.bridge?.viewController as? ViewController)?.plannerShell else {
                 call.reject("Native planner shell unavailable")
                 return
             }
@@ -70,20 +73,62 @@ final class NativePlannerUIPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-final class PlannerShellController: UIViewController, UITabBarDelegate {
+// A single Capacitor controller follows the selected native destination. Moving it
+// between hosts keeps the running web session, DOM and planner state intact.
+private final class PlannerTabPage: UIViewController {
+    var layoutChanged: (() -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (page: PlannerTabPage, _) in
+                page.updateTitleLayout()
+            }
+        }
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        updateTitleLayout()
+    }
+
+    private func updateTitleLayout() {
+        let large = traitCollection.userInterfaceIdiom == .pad && traitCollection.horizontalSizeClass == .regular
+        navigationController?.navigationBar.prefersLargeTitles = large
+        navigationItem.largeTitleDisplayMode = large ? .always : .never
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutChanged?()
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        layoutChanged?()
+    }
+}
+
+final class PlannerShellController: UIViewController, UITabBarDelegate, UITabBarControllerDelegate {
     private struct WebInsets: Equatable {
         let system: UIEdgeInsets
         let content: UIEdgeInsets
+        let calendarCaption: Bool
     }
 
     private let content: ViewController
     private let navigationBar = UINavigationBar()
-    private let navigationItemModel = UINavigationItem()
+    private let legacyNavigationItem = UINavigationItem()
+    private var plannerTabs: UITabBarController?
+    private var activePage: PlannerTabPage?
+    private var navigationItemModel: UINavigationItem { activePage?.navigationItem ?? legacyNavigationItem }
     private var renderedHeader: PlannerUIModel.Header?
+    private var selectedDestination: String?
     private let tabBar = UITabBar()
     private let calendar = UITabBarItem(title: "Kalender", image: UIImage(systemName: "calendar"), tag: 0)
     private let dualis = UITabBarItem(title: "Dualis", image: UIImage(systemName: "graduationcap"), tag: 1)
     private let mail = UITabBarItem(title: "Mail", image: UIImage(systemName: "envelope"), tag: 2)
+    private let feed = UITabBarItem(title: "Feed", image: UIImage(systemName: "newspaper"), tag: 3)
     private var tabHeight: NSLayoutConstraint!
     private var reservesNavigationSpace = false
     private var reservesTabSpace = false
@@ -103,12 +148,15 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
     init(content: ViewController) {
         self.content = content
         super.init(nibName: nil, bundle: nil)
+        content.plannerShell = self
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(content:)") }
 
-    override var childForStatusBarStyle: UIViewController? { chromeStyle == .unspecified ? content : nil }
+    override var childForStatusBarStyle: UIViewController? {
+        chromeStyle == .unspecified ? (plannerTabs ?? (content as UIViewController)) : nil
+    }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         chromeStyle == .dark ? .lightContent : .darkContent
@@ -117,6 +165,14 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+        if #available(iOS 26.0, *) {
+            installSystemTabs()
+        } else {
+            installLegacyBars()
+        }
+    }
+
+    private func installLegacyBars() {
         addChild(content)
         view.addSubview(content.view)
         content.didMove(toParent: self)
@@ -129,7 +185,7 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
         navigationBar.compactAppearance = appearance
         navigationBar.compactScrollEdgeAppearance = appearance
         navigationBar.isTranslucent = true
-        navigationBar.items = [navigationItemModel]
+        navigationBar.items = [legacyNavigationItem]
         navigationBar.isHidden = true
         view.addSubview(navigationBar)
 
@@ -159,6 +215,104 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
         ])
     }
 
+    @available(iOS 26.0, *)
+    private func installSystemTabs() {
+        let controller = UITabBarController()
+        plannerTabs = controller
+        controller.mode = .tabSidebar
+        controller.tabBarMinimizeBehavior = .never
+        controller.view.tintColor = .systemRed
+        controller.delegate = self
+
+        addChild(controller)
+        view.addSubview(controller.view)
+        controller.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            controller.view.topAnchor.constraint(equalTo: view.topAnchor),
+            controller.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            controller.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            controller.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+        controller.didMove(toParent: self)
+        renderSystemTabs(items: [calendar, dualis], selected: nil, hideTabs: true)
+    }
+
+    private func configureNavigation(_ navigation: UINavigationController) {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithTransparentBackground()
+        navigation.navigationBar.standardAppearance = appearance
+        navigation.navigationBar.scrollEdgeAppearance = appearance
+        navigation.navigationBar.compactAppearance = appearance
+        navigation.navigationBar.compactScrollEdgeAppearance = appearance
+        navigation.navigationBar.tintColor = .systemRed
+        navigation.setNavigationBarHidden(true, animated: false)
+    }
+
+    @available(iOS 26.0, *)
+    private func renderSystemTabs(items: [UITabBarItem], selected: String?, hideTabs: Bool) {
+        guard let plannerTabs else { return }
+        let identifiers = items.compactMap { destination(for: $0.tag) }
+        if plannerTabs.tabs.map(\.identifier) != identifiers {
+            let tabs = zip(items, identifiers).map { item, identifier in
+                if let tab = plannerTabs.tab(forIdentifier: identifier) { return tab }
+                return UITab(title: item.title ?? "", image: item.image, identifier: identifier) { [weak self] _ in
+                    let page = PlannerTabPage()
+                    page.layoutChanged = { [weak self, weak page] in
+                        guard let self, self.activePage === page else { return }
+                        self.updateWebInsets()
+                    }
+                    let navigation = UINavigationController(rootViewController: page)
+                    self?.configureNavigation(navigation)
+                    return navigation
+                }
+            }
+            plannerTabs.setTabs(tabs, animated: false)
+        }
+
+        if let next = selected.flatMap({ plannerTabs.tab(forIdentifier: $0) }) ?? plannerTabs.tabs.first,
+           plannerTabs.selectedTab !== next {
+            plannerTabs.selectedTab = next
+        }
+        if plannerTabs.isTabBarHidden != hideTabs {
+            plannerTabs.setTabBarHidden(hideTabs, animated: false)
+        }
+        mountContentInSelectedTab()
+    }
+
+    private func mountContentInSelectedTab() {
+        guard let navigation = plannerTabs?.selectedViewController as? UINavigationController,
+              let page = navigation.viewControllers.first as? PlannerTabPage, activePage !== page else { return }
+
+        if content.parent != nil {
+            content.willMove(toParent: nil)
+            content.view.removeFromSuperview()
+            content.removeFromParent()
+        }
+        activePage = page
+        renderedHeader = nil
+        page.addChild(content)
+        page.view.addSubview(content.view)
+        content.view.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            content.view.topAnchor.constraint(equalTo: page.view.topAnchor),
+            content.view.leadingAnchor.constraint(equalTo: page.view.leadingAnchor),
+            content.view.trailingAnchor.constraint(equalTo: page.view.trailingAnchor),
+            content.view.bottomAnchor.constraint(equalTo: page.view.bottomAnchor),
+        ])
+        content.didMove(toParent: page)
+    }
+
+    @available(iOS 18.0, *)
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        !chromeCovered && !tabBarController.isTabBarHidden
+    }
+
+    @available(iOS 18.0, *)
+    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        mountContentInSelectedTab()
+        sendAction?("tab", selectedTab.identifier)
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         updateTabHeight()
@@ -171,39 +325,72 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
     }
 
     private func updateTabHeight() {
+        guard plannerTabs == nil else { return }
         let fitted = tabBar.sizeThatFits(CGSize(width: view.bounds.width, height: 0)).height
         let newHeight = reservesTabSpace ? max(fitted, 49 + view.safeAreaInsets.bottom) : 0
         if tabHeight.constant != newHeight { tabHeight.constant = newHeight }
     }
 
     private func updateWebInsets(force: Bool = false) {
-        guard view.window != nil, view.bounds.height > 0 else { return }
-        let system = view.safeAreaInsets
-        let top = reservesNavigationSpace ? max(system.top, navigationBar.frame.maxY) : system.top
-        let bottom = max(system.bottom, tabHeight.constant)
-        let safeContent = UIEdgeInsets(top: top, left: system.left, bottom: bottom, right: system.right)
-
-        // Native children such as the Mail web view use the same safe viewport as the app.
-        let additional = chromeCovered ? .zero : UIEdgeInsets(
-            top: top - system.top, left: 0, bottom: bottom - system.bottom, right: 0
-        )
-        if content.additionalSafeAreaInsets != additional { content.additionalSafeAreaInsets = additional }
+        guard let contentView = content.viewIfLoaded, let window = contentView.window,
+              contentView.bounds.height > 0 else { return }
+        let system: UIEdgeInsets
+        let safeContent: UIEdgeInsets
+        let calendarCaption: Bool
+        if #available(iOS 26.0, *), let plannerTabs {
+            guard let activePage else { return }
+            let tabSafeArea = contentView.convert(plannerTabs.contentLayoutGuide.layoutFrame, from: plannerTabs.view)
+            let pageSafeArea = contentView.convert(activePage.view.safeAreaLayoutGuide.layoutFrame, from: activePage.view)
+            let allowed = pageSafeArea.intersection(tabSafeArea)
+            let systemFrame = contentView.convert(window.safeAreaLayoutGuide.layoutFrame, from: window)
+            system = insets(from: systemFrame, in: contentView.bounds)
+            safeContent = allowed.isEmpty ? contentView.safeAreaInsets : insets(from: allowed, in: contentView.bounds)
+            calendarCaption = activePage.traitCollection.userInterfaceIdiom == .pad
+                && activePage.traitCollection.horizontalSizeClass == .regular
+                && plannerTabs.sidebar.isHidden && !plannerTabs.isTabBarHidden
+        } else {
+            calendarCaption = false
+            system = view.safeAreaInsets
+            let top = reservesNavigationSpace ? max(system.top, navigationBar.frame.maxY) : system.top
+            let bottom = max(system.bottom, tabHeight.constant)
+            safeContent = UIEdgeInsets(top: top, left: system.left, bottom: bottom, right: system.right)
+            let additional = chromeCovered ? .zero : UIEdgeInsets(
+                top: top - system.top, left: 0, bottom: bottom - system.bottom, right: 0
+            )
+            if content.additionalSafeAreaInsets != additional { content.additionalSafeAreaInsets = additional }
+        }
 
         // Reserve the bars' space in the app layout, while modal overlays use only the system safe area.
-        let insets = WebInsets(system: system, content: safeContent)
+        let insets = WebInsets(system: system, content: safeContent, calendarCaption: calendarCaption)
         guard force || publishedInsets != insets else { return }
         publishedInsets = insets
         content.webView?.evaluateJavaScript("""
             (() => {
                 const root = document.documentElement;
                 root.dataset.plannerIosFullscreen = '';
-                root.style.setProperty('--planner-content-insets', '\(top)px \(system.right)px \(bottom)px \(system.left)px');
+                root.toggleAttribute('data-planner-calendar-caption', \(calendarCaption));
+                root.style.setProperty('--planner-content-insets', '\(safeContent.top)px \(safeContent.right)px \(safeContent.bottom)px \(safeContent.left)px');
+                root.style.setProperty('--planner-content-bottom', '\(safeContent.bottom)px');
                 root.style.setProperty('--planner-system-top', '\(system.top)px');
                 root.style.setProperty('--planner-system-right', '\(system.right)px');
                 root.style.setProperty('--planner-system-bottom', '\(system.bottom)px');
+                root.style.setProperty('--planner-feed-tab-height', '\(safeContent.bottom)px');
                 root.style.setProperty('--planner-system-left', '\(system.left)px');
             })();
             """, completionHandler: nil)
+    }
+
+    private func insets(from safeArea: CGRect, in bounds: CGRect) -> UIEdgeInsets {
+        UIEdgeInsets(
+            top: max(0, safeArea.minY - bounds.minY), left: max(0, safeArea.minX - bounds.minX),
+            bottom: max(0, bounds.maxY - safeArea.maxY), right: max(0, bounds.maxX - safeArea.maxX)
+        )
+    }
+
+    func contentSafeAreaDidChange() {
+        guard plannerTabs != nil else { return }
+        // UIKit updates the child and the tab guide in separate layout passes.
+        DispatchQueue.main.async { [weak self] in self?.updateWebInsets() }
     }
 
     func updateMailBackground(_ background: UIColor?) {
@@ -224,7 +411,9 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
     }
 
     private func updateChromeStyle() {
-        let style: UIUserInterfaceStyle = tabBar.selectedItem == mail && !chromeCovered ? mailStyle : .unspecified
+        let style: UIUserInterfaceStyle = selectedDestination == "mail" && !chromeCovered ? mailStyle : .unspecified
+        activePage?.navigationController?.navigationBar.overrideUserInterfaceStyle = style
+        plannerTabs?.tabBar.overrideUserInterfaceStyle = style
         guard style != chromeStyle else { return }
         chromeStyle = style
         navigationBar.overrideUserInterfaceStyle = style
@@ -236,23 +425,36 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
         self.sendAction = sendAction
         overrideUserInterfaceStyle = model.theme == "dark" ? .dark : model.theme == "light" ? .light : .unspecified
         settingsController?.overrideUserInterfaceStyle = overrideUserInterfaceStyle
-        renderHeader(model.header)
         reservesNavigationSpace = model.header != nil
         reservesTabSpace = model.tabs.visible
         chromeCovered = model.tabs.blocked
-        navigationBar.isHidden = !reservesNavigationSpace || chromeCovered
-        navigationBar.isUserInteractionEnabled = !chromeCovered
-        let items = model.tabs.mailLabel == nil ? [calendar, dualis] : [calendar, dualis, mail]
+        let accountOpen = model.tabs.feedAccountOpen == true
+        let hideTabs = !reservesTabSpace || chromeCovered || accountOpen
+        selectedDestination = model.tabs.selected
+        var items = [calendar]
+        if model.tabs.feedEnabled == true { items.append(feed) }
+        items.append(dualis)
+        if model.tabs.mailLabel != nil { items.append(mail) }
         mail.accessibilityLabel = model.tabs.mailLabel
-        if tabBar.items != items { tabBar.setItems(items, animated: false) }
-        switch model.tabs.selected {
-        case "calendar": tabBar.selectedItem = calendar
-        case "dualis": tabBar.selectedItem = dualis
-        case "mail": tabBar.selectedItem = items.contains(mail) ? mail : nil
-        default: tabBar.selectedItem = nil
+
+        if #available(iOS 26.0, *) {
+            renderSystemTabs(items: items, selected: selectedDestination, hideTabs: hideTabs)
+            let navigation = activePage?.navigationController
+            let hideHeader = !reservesNavigationSpace || chromeCovered
+            if let navigation, navigation.isNavigationBarHidden != hideHeader {
+                navigation.setNavigationBarHidden(hideHeader, animated: false)
+            }
+        } else {
+            if tabBar.items != items { tabBar.setItems(items, animated: false) }
+            tabBar.selectedItem = items.first { destination(for: $0.tag) == selectedDestination }
+            tabBar.isHidden = hideTabs
+            navigationBar.isHidden = !reservesNavigationSpace || chromeCovered
         }
-        tabBar.isHidden = !reservesTabSpace || chromeCovered
-        tabBar.isUserInteractionEnabled = !chromeCovered
+        renderHeader(model.header)
+        let headerBar = activePage?.navigationController?.navigationBar ?? navigationBar
+        headerBar.isUserInteractionEnabled = !chromeCovered && !accountOpen
+        headerBar.accessibilityElementsHidden = accountOpen
+        headerBar.alpha = accountOpen ? 0.62 : 1
         updateChromeStyle()
         updateTabHeight()
         view.layoutIfNeeded()
@@ -289,11 +491,16 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
 
         var leading: [UIBarButtonItem] = []
         if header.back { leading.append(button("Zurück", symbol: "chevron.backward", action: "headerBack")) }
-        if header.today { leading.append(button("Heute", action: "today")) }
+        if header.today { leading.append(button("Heute", symbol: plannerTabs == nil ? nil : "calendar.badge.clock", action: "today")) }
         navigationItemModel.leftBarButtonItems = leading
 
         var trailing: [UIBarButtonItem] = []
         if header.showSettings { trailing.append(button("Einstellungen", symbol: "gearshape", action: "openSettings")) }
+        if header.showFeedAccount == true {
+            let account = button("Feed-Konto", symbol: "person.crop.circle", action: "openFeedAccount")
+            account.accessibilityIdentifier = "feed-account-button"
+            trailing.append(account)
+        }
         if header.share { trailing.append(button("Stundenplan teilen", symbol: "square.and.arrow.up", action: "shareCalendar")) }
         if let profiles = header.profiles { trailing.append(profileMenu(profiles)) }
         if let modules = header.hiddenModules {
@@ -340,11 +547,16 @@ final class PlannerShellController: UIViewController, UITabBarDelegate {
     }
 
     func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-        switch item.tag {
-        case 0: sendAction?("tab", "calendar")
-        case 1: sendAction?("tab", "dualis")
-        case 2: sendAction?("tab", "mail")
-        default: break
+        if let id = destination(for: item.tag) { sendAction?("tab", id) }
+    }
+
+    private func destination(for tag: Int) -> String? {
+        switch tag {
+        case 0: return "calendar"
+        case 1: return "dualis"
+        case 2: return "mail"
+        case 3: return "feed"
+        default: return nil
         }
     }
 

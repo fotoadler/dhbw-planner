@@ -162,3 +162,84 @@ describe('Dualis-Anmeldung für VS unter iOS', () => {
     expect(client.isLoggedIn).toBe(false);
   });
 });
+
+describe('Dualis-Dokumente in derselben Sitzung', () => {
+  const documentMenu = `/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=CREATEDOCUMENT&ARGUMENTS=-N${TOKEN},-N000339,`;
+  const documentList = `<h1>Dokumente</h1><table><tbody>
+    <tr><th>Name</th><th>Datum</th><th>Zeit</th><th>Status</th></tr>
+    <tr><td>Studienbescheinigung</td><td>12.12.26</td><td>09:30</td><td><a href="/scripts/filetransfer.exe?mock-short-lived-id">Download</a></td></tr>
+    <tr><td>Externes PDF</td><td>12.12.26</td><td>09:30</td><td><a href="https://example.invalid/scripts/filetransfer.exe?q">Download</a></td></tr>
+    </tbody></table>`;
+  const pdf = btoa('%PDF-1.4\nsynthetic bytes');
+
+  async function signIn() {
+    httpGet.mockResolvedValueOnce({
+      status: 200,
+      data: MAIN_PAGE + `<a href="${documentMenu}">Meine Dokumente</a>`,
+      headers: {},
+    });
+    const client = new DualisClient('RV');
+    await client.login(credentials);
+    return client;
+  }
+
+  it('liest Metadaten und PDF mit dem vorhandenen Cookie und ohne zweiten Login', async () => {
+    const client = await signIn();
+    httpGet.mockResolvedValueOnce({ status: 200, data: documentList, headers: {} });
+    const [document] = await client.loadDocuments();
+    expect(document).toEqual({
+      id: expect.any(String), title: 'Studienbescheinigung', date: '12.12.26', time: '09:30',
+    });
+    httpGet.mockResolvedValueOnce({ status: 200, data: pdf, headers: { 'Content-Type': 'application/pdf' } });
+    await expect(client.downloadDocument(document.id)).resolves.toEqual({
+      title: 'Studienbescheinigung · 12.12.26', base64: pdf,
+    });
+    expect(httpGet).toHaveBeenLastCalledWith(expect.objectContaining({
+      url: 'https://dualis.dhbw.de/scripts/filetransfer.exe?mock-short-lived-id',
+      headers: { Cookie: 'cnsc=SESSION', Accept: 'application/pdf' },
+      responseType: 'arraybuffer',
+    }));
+    expect(httpPost).toHaveBeenCalledTimes(1);
+    expect(httpGet.mock.calls.filter(([request]) => request.url.includes('CREATEDOCUMENT'))).toHaveLength(1);
+  });
+
+  it('holt nach abgelaufener Sitzung einen frischen Dokumentlink', async () => {
+    const client = await signIn();
+    httpGet.mockResolvedValueOnce({ status: 200, data: documentList, headers: {} });
+    const [document] = await client.loadDocuments();
+    httpGet.mockResolvedValueOnce({ status: 403, data: 'Zugriff verweigert', headers: {} });
+    httpGet.mockResolvedValueOnce({
+      status: 200, data: MAIN_PAGE + `<a href="${documentMenu}">Meine Dokumente</a>`, headers: {},
+    });
+    httpGet.mockResolvedValueOnce({
+      status: 200, data: documentList.replace('mock-short-lived-id', 'new-mock-id'), headers: {},
+    });
+    httpGet.mockResolvedValueOnce({ status: 200, data: pdf, headers: { 'content-type': 'application/pdf' } });
+
+    await expect(client.downloadDocument(document.id)).resolves.toMatchObject({ base64: pdf });
+    expect(httpPost).toHaveBeenCalledTimes(2);
+    expect(httpGet).toHaveBeenLastCalledWith(expect.objectContaining({
+      url: 'https://dualis.dhbw.de/scripts/filetransfer.exe?new-mock-id',
+    }));
+  });
+
+  it('verwirft eine Dokumentenantwort, wenn sich der Nutzer inzwischen abgemeldet hat', async () => {
+    const client = await signIn();
+    let reply!: (response: { status: number; data: string; headers: Record<string, string> }) => void;
+    httpGet.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+    const pending = client.loadDocuments();
+    const rejected = expect(pending).rejects.toMatchObject({ reason: 'login-failed' });
+    await client.logout();
+    reply({ status: 200, data: documentList, headers: {} });
+    await rejected;
+    await expect(client.loadDocuments()).rejects.toMatchObject({ reason: 'login-failed' });
+  });
+
+  it('lehnt HTML oder andere Bytes selbst bei einem PDF-Header ab', async () => {
+    const client = await signIn();
+    httpGet.mockResolvedValueOnce({ status: 200, data: documentList, headers: {} });
+    const [document] = await client.loadDocuments();
+    httpGet.mockResolvedValueOnce({ status: 200, data: btoa('<html></html>'), headers: { 'content-type': 'application/pdf' } });
+    await expect(client.downloadDocument(document.id)).rejects.toMatchObject({ reason: 'document-failed' });
+  });
+});

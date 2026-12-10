@@ -8,5 +8,6 @@ export interface EmbeddedMailOpenOptions {
 
 export interface EmbeddedMailPlugin {
   open(options: EmbeddedMailOpenOptions): Promise<void>;
+  move(options: { fraction: number; active: boolean }): Promise<void>;
   close(): Promise<void>;
 }

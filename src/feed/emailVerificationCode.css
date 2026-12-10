@@ -1,0 +1,17 @@
+.feed-code-form strong { overflow-wrap: anywhere; }
+.feed-code-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.feed-code-field .feed-code-input {
+  flex: 0 1 10.5em;
+  max-width: 100%;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .3em;
+  text-align: center;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.feed-code-help > summary { cursor: pointer; }
+.feed-code-help > .feed-form { margin-block-start: 10px; }

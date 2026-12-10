@@ -13,12 +13,12 @@ Google Play führt zusätzlich das ältere Bundle 9 für API 23. Die App heißt 
 
 Die Änderungen stehen im [Changelog](CHANGELOG.md). Informationen zu Käufen und Wiederherstellung stehen unter [Unterstützung](docs/SUPPORT.md).
 
-## Nächstes Update 1.6.0
+## Veröffentlichte Builds der 1.6-Reihe
 
 | Plattform | Version | Build | Paket |
 | --- | --- | --- | --- |
-| iOS | 1.6.0 | 30 | iPhone-App mit Watch-App und Zifferblatt-Komplikation |
-| Android | 1.6.0 | 30 | Android App Bundle |
+| iOS | 1.6.0 | 68 | iPhone-App mit Watch-App und Zifferblatt-Komplikation |
+| Android | 1.6.1 | 70 | Android App Bundle |
 
 Hinweise zur Watch-Einbettung und zum Abgleich stehen unter [Apple Watch](docs/WATCH_APPS.md).
 

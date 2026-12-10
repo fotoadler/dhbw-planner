@@ -5,6 +5,7 @@
  */
 
 import { useState } from 'react';
+import { USAGE_WINDOW_DAYS } from '../../functions/src/usageModel';
 import { ModuleSelection } from '../features/study-options';
 import type { ScheduleEntry } from '../types';
 import { AppSettings } from '../store/preferences';
@@ -19,7 +20,8 @@ interface Props {
   updatedAt: Date | null;
   scheduleEntries?: ScheduleEntry[];
   openModules?: boolean;
-  scope?: 'all' | 'modules' | 'support';
+  scope?: 'all' | 'modules' | 'support' | 'usage';
+  usageAvailable?: boolean;
   onChange: (next: AppSettings) => void;
   onClose?: () => void;
   onChangeSource?: () => void;
@@ -28,7 +30,7 @@ interface Props {
   onSupportRestored?: () => Promise<void>;
 }
 
-export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules, scope = 'all' }: Props) {
+export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules, scope = 'all', usageAvailable = false }: Props) {
   const [link, setLink] = useState(settings.raplaLink);
   const [linkError, setLinkError] = useState(false);
   const set = (key: string, value: unknown) => {
@@ -41,9 +43,14 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
     <ModuleSelection key={settings.apiSelection?.course ?? settings.raplaLink} settings={settings}
       modules={availableModules} entries={scheduleEntries} initiallyOpen={openModules || scope === 'modules'} onChange={onChange} />
   );
+  const usageSetting = <section className="settings-block">
+    <h3>Nutzungsstatistik</h3>
+    <p className="settings-updated">Die App zählt Installationen anhand zufälliger Kennungen. Dazu meldet sie den gewählten DHBW-Standort, Studiengang und Kurs sowie Kanal-Abos. Die Auswertung fasst die letzten {USAGE_WINDOW_DAYS} Tage zusammen. Die Statistikmeldungen enthalten keine Namen oder E-Mail-Adressen.</p>
+  </section>;
 
   if (scope === 'modules') return <div className="settings-page"><section className="settings-block">{moduleSelection}</section></div>;
   if (scope === 'support') return <div className="settings-page">{onSupport && <SupportSettingsSection onSupport={onSupport} goldUnlocked={goldUnlocked} />}</div>;
+  if (scope === 'usage') return <div className="settings-page">{usageSetting}</div>;
 
   return (
     <div className="settings-page">
@@ -164,6 +171,7 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
           </div>
         </section>
 
+        {usageAvailable && usageSetting}
           </div>
         </section>
         <section className="settings-group" aria-labelledby="settings-notifications-title">

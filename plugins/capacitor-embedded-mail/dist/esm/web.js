@@ -5,5 +5,7 @@ export class EmbeddedMailWeb extends WebPlugin {
     throw new Error('EmbeddedMail is only available in the native app.');
   }
 
+  async move() {}
+
   async close() {}
 }

@@ -11,7 +11,8 @@ const mocks = vi.hoisted(() => ({
   login: vi.fn(async (_credentials: { username: string; password: string }) => {}),
 }));
 
-vi.mock('@capacitor/core', () => ({
+vi.mock('@capacitor/core', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@capacitor/core')>(),
   Capacitor: {
     isNativePlatform: () => mocks.native,
   },

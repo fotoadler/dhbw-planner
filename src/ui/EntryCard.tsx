@@ -8,6 +8,7 @@ export const ENTRY_TYPE_LABEL: Partial<Record<ScheduleEntry['type'], string>> = 
   exam: 'Prüfung',
   online: 'Online',
   holiday: 'Feiertag',
+  campus: 'Campus-Termin',
 };
 
 interface Props {
@@ -23,7 +24,7 @@ export function EntryCard({ entry, hidden, onSelect, onToggleModule }: Props) {
   const isFullDay = (entry.end.getTime() - entry.start.getTime()) >= 23 * 3600 * 1000;
   const badge = isDeadline ? 'Deadline' : ENTRY_TYPE_LABEL[entry.type];
   const lecturers = entry.lecturers.join(', ');
-  const { consumeClick, ...longPressHandlers } = useLongPress(onToggleModule ? () => onToggleModule(scheduleModuleKey(entry)) : undefined);
+  const { consumeClick, ...longPressHandlers } = useLongPress(onToggleModule && entry.type !== 'campus' ? () => onToggleModule(scheduleModuleKey(entry)) : undefined);
 
   const endTimeText = isPointInTime
     ? ''

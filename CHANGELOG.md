@@ -2,6 +2,10 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.6.1 (Android)
+
+- Webmail für Ravensburg und Friedrichshafen korrigiert.
+
 ## 1.6.0
 
 - Neue Apple Watch App mit laufender und nächster Vorlesung, Tagesplan und Komplikation fürs Zifferblatt. Der zuletzt synchronisierte Stundenplan bleibt auf der Uhr verfügbar.

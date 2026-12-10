@@ -14,6 +14,9 @@ project(':capacitor-local-notifications').projectDir = new File('../node_modules
 include ':capacitor-preferences'
 project(':capacitor-preferences').projectDir = new File('../node_modules/@capacitor/preferences/android')
 
+include ':capacitor-push-notifications'
+project(':capacitor-push-notifications').projectDir = new File('../node_modules/@capacitor/push-notifications/android')
+
 include ':capacitor-status-bar'
 project(':capacitor-status-bar').projectDir = new File('../node_modules/@capacitor/status-bar/android')
 
@@ -25,9 +28,6 @@ project(':dhbw-capacitor-app-review').projectDir = new File('../plugins/capacito
 
 include ':dhbw-capacitor-calendar-sync'
 project(':dhbw-capacitor-calendar-sync').projectDir = new File('../plugins/capacitor-calendar-sync/android')
-
-include ':dhbw-capacitor-community-messaging'
-project(':dhbw-capacitor-community-messaging').projectDir = new File('../plugins/capacitor-community-messaging/android')
 
 include ':dhbw-capacitor-course-live-activity'
 project(':dhbw-capacitor-course-live-activity').projectDir = new File('../plugins/capacitor-course-live-activity/android')

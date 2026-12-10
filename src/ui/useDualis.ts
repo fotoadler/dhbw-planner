@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DualisClient, DualisError } from '../dualis/client';
-import { DualisCredentials, DualisDashboard, DualisExam, DualisLoginState, DualisModule } from '../dualis/types';
+import { DualisDocumentArchive, nativeDocumentCache } from '../dualis/documentArchive';
+import { DualisCredentials, DualisDashboard, DualisDocument, DualisExam, DualisLoginState, DualisModule } from '../dualis/types';
 import {
   clearStoredDualisCredentials,
   DEFAULT_DUALIS_PREFS,
@@ -10,9 +11,24 @@ import {
   saveDualisPrefs,
   saveStoredDualisCredentials,
 } from '../store/dualis';
+import demoDocumentPdf from '../demo/assets/studienbescheinigung-beispiel.pdf?inline';
 import { APP_STORE_DEMO_DUALIS, isAppStoreDemo } from '../demo/appStoreDemo';
 import { isReviewDemoCredentials } from '../demo/reviewDemo';
-import { normalizeSiteCode } from '../dhbw/siteConfiguration';
+import { dualisUsernameFor, normalizeSiteCode } from '../dhbw/siteConfiguration';
+
+const demoDocument: DualisDocument = {
+  id: 'demo-certificate',
+  title: 'Studienbescheinigung (Beispiel)',
+  date: '20.07.2026',
+  time: '',
+};
+
+function demoDocumentArchive() {
+  return new DualisDocumentArchive(
+    async () => [demoDocument],
+    async () => ({ title: demoDocument.title, base64: demoDocumentPdf.split(',')[1] }),
+  );
+}
 
 export interface DualisState {
   loginState: DualisLoginState;
@@ -78,6 +94,34 @@ export function useDualis(site?: string) {
       ? APP_STORE_DEMO_DUALIS
       : loggedOutState(),
   );
+  const [documents, setDocuments] = useState(() => isAppStoreDemo() ? demoDocumentArchive() : null);
+  const archiveRef = useRef(documents);
+  const changeDocumentArchive = useCallback(async (next: DualisDocumentArchive | null, clearPrevious = false) => {
+    const previous = archiveRef.current;
+    archiveRef.current = next;
+    setDocuments(next);
+    await previous?.close(clearPrevious);
+  }, []);
+
+  const startDocumentArchive = useCallback((username: string) => {
+    const scope = JSON.stringify(['dualis-documents-v1', activeSite, dualisUsernameFor(username, activeSite)]);
+    const onError = (error: unknown): never => {
+      if (archiveRef.current === archive && error instanceof DualisError &&
+          error.reason === 'login-failed' && !client.isLoggedIn) {
+        void changeDocumentArchive(null);
+        setState((current) => current.loginState === 'logged-in'
+          ? { ...loggedOutState(), prefs: current.prefs, error: userMessage(error) }
+          : current);
+      }
+      throw error;
+    };
+    const archive = new DualisDocumentArchive(
+      () => client.loadDocuments().catch(onError),
+      (id) => client.downloadDocument(id).catch(onError),
+      nativeDocumentCache(scope),
+    );
+    void changeDocumentArchive(archive);
+  }, [activeSite, changeDocumentArchive, client]);
 
   const selectedSemesterRef = useRef('');
   selectedSemesterRef.current = state.selectedSemester;
@@ -90,15 +134,10 @@ export function useDualis(site?: string) {
     if (demo || previousSiteRef.current === activeSite) return;
     previousSiteRef.current = activeSite;
     client.setSite(activeSite);
-    const logoutPromise = client.logout();
-    siteChangePromiseRef.current = logoutPromise;
-    void logoutPromise.then(() => {
-      setState((current) => ({
-        ...loggedOutState(),
-        prefs: current.prefs,
-      }));
-    });
-  }, [activeSite, client, demo]);
+    setState((current) => ({ ...loggedOutState(), prefs: current.prefs }));
+    const previous = siteChangePromiseRef.current;
+    siteChangePromiseRef.current = Promise.all([previous, changeDocumentArchive(null, true), client.logout()]).then(() => {});
+  }, [activeSite, changeDocumentArchive, client, demo]);
 
   const loadDashboard = useCallback(async () => {
     if (demo) return;
@@ -153,6 +192,7 @@ export function useDualis(site?: string) {
           await client.logout();
           return;
         }
+        startDocumentArchive(stored.username);
         setState((current) => ({ ...current, loginState: 'logged-in', loading: false }));
         await loadDashboard();
       } catch (error) {
@@ -174,7 +214,7 @@ export function useDualis(site?: string) {
     return () => {
       cancelled = true;
     };
-  }, [activeSite, client, demo, loadDashboard]);
+  }, [activeSite, client, demo, loadDashboard, startDocumentArchive]);
 
   const login = useCallback(
     async (credentials: DualisCredentials, rememberUsername: boolean, rememberCredentials: boolean) => {
@@ -183,11 +223,13 @@ export function useDualis(site?: string) {
         // Kein Netzwerkzugriff und keine Persistenz: Dies sind ausschließlich
         // statische Beispieldaten für die App Review.
         setReviewDemo(true);
+        void changeDocumentArchive(demoDocumentArchive());
         setState(APP_STORE_DEMO_DUALIS);
         return;
       }
-      client.setSite(activeSite);
       setState((current) => ({ ...current, loginState: 'logging-in', loading: true, error: null, notice: null }));
+      await siteChangePromiseRef.current;
+      client.setSite(activeSite);
       try {
         await client.login(credentials);
         const credentialsStored = rememberCredentials
@@ -195,6 +237,7 @@ export function useDualis(site?: string) {
           : (await clearStoredDualisCredentials(), true);
         const prefs = { username: credentials.username, rememberUsername, rememberCredentials: credentialsStored };
         await saveDualisPrefs(prefs);
+        startDocumentArchive(credentials.username);
         setState((current) => ({ ...current, loginState: 'logged-in', prefs }));
         await loadDashboard();
         if (rememberCredentials && !credentialsStored) {
@@ -209,33 +252,25 @@ export function useDualis(site?: string) {
         }));
       }
     },
-    [activeSite, client, demo, loadDashboard],
+    [activeSite, changeDocumentArchive, client, demo, loadDashboard, startDocumentArchive],
   );
 
   const logout = useCallback(async () => {
     if (reviewDemo) {
+      void changeDocumentArchive(null);
       setReviewDemo(false);
       setState(loggedOutState());
       return;
     }
     if (demo) return;
-    await client.logout();
-    await clearStoredDualisCredentials();
     const prefs = { ...state.prefs, rememberCredentials: false };
+    setState({ ...loggedOutState(), prefs });
+    const pending = Promise.all([changeDocumentArchive(null, true), client.logout()]).then(() => {});
+    siteChangePromiseRef.current = pending;
+    await clearStoredDualisCredentials();
     await saveDualisPrefs(prefs);
-    setState((current) => ({
-      ...current,
-      loginState: 'logged-out',
-      prefs,
-      dashboard: null,
-      selectedSemester: '',
-      semesterModules: [],
-      moduleExams: {},
-      loading: false,
-      error: null,
-      notice: null,
-    }));
-  }, [client, demo, reviewDemo, state.prefs]);
+    await pending;
+  }, [changeDocumentArchive, client, demo, reviewDemo, state.prefs]);
 
   const selectSemester = useCallback(async (name: string) => {
     if (demo) return;
@@ -270,8 +305,11 @@ export function useDualis(site?: string) {
   }, [demo]);
 
   return useMemo(
-    () => ({ ...state, isReviewDemo: reviewDemo, login, logout, refresh: loadDashboard, selectSemester, loadModuleExams }),
-    [loadDashboard, loadModuleExams, login, logout, reviewDemo, selectSemester, state],
+    () => ({
+      ...state, isReviewDemo: reviewDemo, login, logout, refresh: loadDashboard, selectSemester,
+      loadModuleExams, documents,
+    }),
+    [documents, loadDashboard, loadModuleExams, login, logout, reviewDemo, selectSemester, state],
   );
 }
 

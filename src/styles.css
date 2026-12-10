@@ -409,12 +409,20 @@ option {
 /* --- Tagesansicht --- */
 
 .dayview {
+  --dayview-left: 20px;
+  --dayview-right: 20px;
   flex: 1;
   overflow-y: auto;
-  padding: 12px 20px calc(24px + var(--safe-bottom));
+  padding: 12px var(--dayview-right) calc(24px + var(--safe-bottom)) var(--dayview-left);
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
   overscroll-behavior-y: contain;
+}
+
+:root[data-planner-ios-fullscreen] .app--native-tabs > :is(.dayview--calendar, .dualis) {
+  --safe-bottom: var(--planner-content-bottom, 0px);
+  margin-bottom: calc(-1 * var(--safe-bottom));
+  scroll-padding-bottom: var(--safe-bottom);
 }
 
 .dayview__pull {
@@ -551,15 +559,37 @@ option {
 
 /* --- Standortbewusster Mensa-Speiseplan unterhalb des Stundenplans --- */
 
-.mensa {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+.dayview--mensa {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
 }
 
-.entry + .mensa {
-  padding-top: 0;
-  border-top: 0;
+.dayview--mensa > .dayview__schedule {
+  flex: 0 0 auto;
+}
+
+.dayview--mensa .entry:last-child {
+  border-bottom: 0;
+}
+
+:root[data-planner-ios-fullscreen] .app--native-tabs .dayview--mensa {
+  --dayview-left: calc(20px + var(--planner-system-left, 0px));
+  --dayview-right: calc(20px + var(--planner-system-right, 0px));
+  margin-left: calc(-1 * var(--planner-system-left, 0px));
+  margin-right: calc(-1 * var(--planner-system-right, 0px));
+}
+
+.mensa {
+  flex: 1 0 auto;
+  margin: 12px calc(-1 * var(--dayview-right)) 0 calc(-1 * var(--dayview-left));
+  padding: 18px var(--dayview-right) calc(24px + var(--safe-bottom)) var(--dayview-left);
+  border-top: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+
+.app--mensa-bottom > .tabbar {
+  background: var(--bg-soft);
 }
 
 .mensa__header,
@@ -613,7 +643,7 @@ option {
   padding: 10px 12px;
   border-left: 3px solid var(--accent);
   border-radius: 0 8px 8px 0;
-  background: var(--bg-soft);
+  background: var(--bg);
 }
 
 .mensa__sitepicker {
@@ -643,7 +673,7 @@ option {
   padding: 3px;
   overflow-x: auto;
   border-radius: 10px;
-  background: var(--bg-soft);
+  background: var(--bg);
 }
 
 .mensa__tabs button {
@@ -674,7 +704,7 @@ option {
   line-height: 1.4;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: var(--bg-soft);
+  background: var(--bg);
 }
 
 .mensa__status strong,
@@ -713,14 +743,18 @@ option {
 
 .mensa__meal {
   flex: 1;
-  font-size: 15px;
-  line-height: 1.35;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .mensa__dieticons {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: 4px;
   vertical-align: -2px;
 }
@@ -728,12 +762,17 @@ option {
 .mensa__dieticon {
   width: 15px;
   height: 15px;
-  color: var(--success);
+  flex: none;
+  color: var(--ink-2);
   fill: none;
   stroke: currentColor;
   stroke-width: 1.25;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.mensa__dieticon--plant {
+  color: var(--success);
 }
 
 .mensa__dietlegend {
@@ -752,24 +791,6 @@ option {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-
-.mensa__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-.mensa__tag {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ink-2);
-  background: var(--bg-soft);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 1px 6px;
 }
 
 .mensa__price {
@@ -1488,6 +1509,91 @@ option {
   accent-color: var(--accent);
 }
 
+.dualis-documents {
+  list-style: none;
+}
+
+.dualis-documents li + li {
+  border-top: 1px solid var(--line);
+}
+
+.dualis-document {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.dualis-document__icon {
+  flex: 0 0 27px;
+  height: 34px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background:
+    linear-gradient(currentColor, currentColor) center 12px / 11px 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center 18px / 11px 1px no-repeat;
+}
+
+.dualis-document__main {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+
+.dualis-document__main strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.dualis-document__main small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.dualis-document__spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dualis-document__spinner { animation: none; }
+}
+
+.dualis-document-preview {
+  width: min(760px, calc(100% - 24px));
+  height: min(760px, calc(100% - 24px));
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.dualis-document-preview[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dualis-document-preview iframe {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  width: 100%;
+}
+
 .dualis__toolbar,
 .dualis__sectionhead {
   display: flex;
@@ -1531,6 +1637,20 @@ option {
 .dualis__textbtn:disabled {
   color: var(--ink-3);
 }
+
+.dualis__refresh {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+
+.dualis__refresh svg { width: 20px; height: 20px; }
+.dualis__refresh:active { background: var(--bg-soft); }
+.dualis__refresh:disabled { color: var(--ink-3); }
 
 .dualis__notice {
   margin-bottom: 12px;
@@ -2628,6 +2748,16 @@ option {
   margin: 0 20px 10px;
 }
 
+.dualis__subnav .segmented {
+  min-width: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.dualis__subnav .segmented button {
+  padding-inline: 2px;
+  overflow-wrap: anywhere;
+}
+
 .dualis__logoutbtn {
   flex: 0 0 auto;
   color: var(--accent);
@@ -2888,3 +3018,99 @@ option {
   user-select: text;
   -webkit-touch-callout: default;
 }
+
+.dualis-pager-shell { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.dualis-pager-tabs { position: relative; }
+.dualis-pager-tabs .dualis-pager-indicator {
+  position: absolute; inset: 2px auto 2px 2px; width: calc((100% - 4px) / 3);
+  border-radius: 8px; background: var(--ink);
+  transform: translateX(calc(var(--dualis-page-offset, 0) * 100%)); pointer-events: none;
+}
+.dualis-pager-tabs button { position: relative; background: transparent; color: var(--ink); transition: color 130ms; }
+.dualis-pager-tabs button[aria-pressed='true'] { background: transparent; color: var(--on-ink); }
+.dualis-pager { display: flex; flex: 1; min-height: 0; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.dualis-pager::-webkit-scrollbar { display: none; }
+.dualis-pager-page { flex: 0 0 100%; min-width: 0; min-height: 0; overflow-y: auto; scroll-snap-align: start; }
+.dualis-pager-page .dualis { min-height: 100%; }
+
+
+.segmented--top { position: relative; }
+.segmented--top .calendar-view-indicator {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 14px) / 3);
+  border-radius: 8px;
+  background: var(--ink);
+  transition: transform 220ms cubic-bezier(.2,.7,.2,1);
+}
+.segmented--top[data-view='week'] .calendar-view-indicator { transform: translateX(calc(100% + 4px)); }
+.segmented--top[data-view='month'] .calendar-view-indicator { transform: translateX(calc(200% + 8px)); }
+.segmented--top button { position: relative; background: transparent; transition: color 160ms; }
+.segmented--top button.is-active { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .segmented--top .calendar-view-indicator, .segmented--top button { transition: none; }
+}
+
+/* A neighbour is a full pane with its own scroll position. The navigation
+   chrome and segmented calendar control sit outside the sliding track. */
+.swipe-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  isolation: isolate;
+}
+.swipe-track {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(var(--swipe-offset, 0px), 0, 0);
+}
+.swipe-pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  transform: translateX(calc(var(--swipe-position) * 100%));
+}
+.swipe-pane[aria-hidden="true"] { pointer-events: none; }
+.swipe-pane[data-pane="calendar"], .swipe-pane[data-pane="dualis"], .swipe-pane[data-pane="mail"] { background: var(--bg); }
+.swipe-viewport--calendar { touch-action: pan-y; }
+.dualis--login { touch-action: pan-y; }
+
+.weekstrip {
+  display: block;
+  padding: 0;
+}
+.weekstrip__viewport {
+  position: relative;
+  height: 64px;
+  overflow: clip;
+}
+.weekstrip__track, .weekstrip__row { position: absolute; inset: 0; }
+.weekstrip__row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px 8px 10px;
+  transform: translateX(calc(100% * var(--strip-position)));
+}
+.weekstrip__indicator {
+  position: absolute;
+  inset: 4px auto 10px 0;
+  border-radius: 10px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.weekstrip__indicator[data-animate="true"] {
+  transition: transform 220ms cubic-bezier(.2,.7,.2,1), width 220ms cubic-bezier(.2,.7,.2,1);
+}
+.weekstrip__day.is-selected { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .weekstrip__indicator[data-animate="true"] { transition: none; }
+}
+
+.app__tab-content { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.app__tab-content[hidden] { display: none; }

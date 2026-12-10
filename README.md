@@ -6,7 +6,7 @@ Die App arbeitet ohne eigenes Backend. Rapla- und Dualis-Daten werden direkt vom
 
 ## Status
 
-Aktuelle Store-Version: **1.5.6** für [iOS](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
+Store-Stände: [iOS 1.6.0](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android 1.6.1](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
 
 DHBW Planner ist keine offizielle App der DHBW.
 
@@ -24,7 +24,7 @@ DHBW Planner ist keine offizielle App der DHBW.
 
 ## Voraussetzungen
 
-- Node.js 20 oder neuer
+- Node.js 22.12 oder neuer
 - npm
 - Für iOS: macOS mit Xcode
 - Für Android: Android Studio und ein passendes JDK, lokal getestet mit Java 21
@@ -93,6 +93,8 @@ In den Einstellungen kann außerdem festgelegt werden, ob der Kalender beim Öff
 
 Am Samstag und Sonntag zeigt die Wochenansicht immer beide Wochenendtage. Unter der Woche bleiben Samstag beziehungsweise Sonntag sichtbar, sobald dort ein geladener Termin liegt – auch ein Ganztagshinweis oder ein Termin eines ausgeblendeten Moduls. Nur leere Wochenendtage werden ausgeblendet. Dieselbe Regel gilt für die Tagesleiste und Tagesnavigation. Der heutige Tag und die Sichtbarkeit aktualisieren sich in Berliner Ortszeit, auch nach Mitternacht oder beim Zurückkehren zur App.
 
+Der öffentliche Quellcode enthält die App und gemeinsam genutzte Feed-Datentypen. Der Betrieb des Feed-Backends und des Admin-Portals ist davon getrennt; ein lokaler Build verbindet sich ohne eigene Firebase-Konfiguration nicht mit dem Feed.
+
 ## Datenschutz
 
 In den installierten Android- und iOS-Apps lässt sich über den Teilen-Button die Synchronisierung mit dem Gerätekalender aktivieren. Ein Dialog erklärt zuerst den Abgleich; erst nach Bestätigung wird die native Kalenderberechtigung angefordert. Nach Freigabe des Kalenderzugriffs legt die App einen eigenen Kalender „DHBW Planner“ an. Nach erfolgreichen Stundenplanabrufen werden alle geladenen, nicht ausgeblendeten Termine einschließlich vergangener Semester abgeglichen. Nur app-eigene, markierte Termine werden bearbeitet; Löschungen erfolgen erst nach einem vollständigen erfolgreichen Abruf. Teilabrufe ergänzen Termine, ohne bestehende zu löschen. Ein Kurswechsel ersetzt die bisherigen app-eigenen Kurstermine nach erfolgreichem Abruf automatisch. Beim Deaktivieren pausiert der Abgleich, bereits übertragene Termine bleiben bestehen. Eine Aktualisierung bei geschlossener App ist nicht garantiert.
@@ -147,8 +149,6 @@ plugins/
   capacitor-course-live-activity/
                              Live-Aktivitäten auf iOS
   capacitor-embedded-mail/   Native Mailansicht über der App
-  capacitor-community-messaging/
-                             Community-Nachrichten
   capacitor-secure-storage/  Verschlüsselte Ablage für Sitzungsgeheimnisse
 ```
 

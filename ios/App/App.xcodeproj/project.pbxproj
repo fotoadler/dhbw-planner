@@ -35,8 +35,11 @@
 		A11C0DE02110202600000031 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A11C0DE02110202600000032 /* PrivacyInfo.xcprivacy */; };
 		A11C0DE02110202600000033 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A11C0DE02110202600000034 /* PrivacyInfo.xcprivacy */; };
 		A11C0DE07122026000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A11C0DE07122026000000002 /* Assets.xcassets */; };
+		A11CFEEDEC08202600000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A11CFEEDEC08202600000002 /* GoogleService-Info.plist */; };
 		B692E0EF419BDB4D05B2A0A8 /* DHBWPlannerWatchWidget.appex in Embed Watch Widgets */ = {isa = PBXBuildFile; fileRef = 24D5E5C9AB5E86489AF1F58A /* DHBWPlannerWatchWidget.appex */; };
 		C077DB99A778C9AA25315BEF /* WatchComplication.swift in Sources */ = {isa = PBXBuildFile; fileRef = 003E64B4627CDEA14A31D654 /* WatchComplication.swift */; };
+		C846D01A2607310000000001 /* DualisDocumentPreviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C846D01A2607310000000002 /* DualisDocumentPreviewPlugin.swift */; };
+		C846D01A2612080000000001 /* FeedAccountPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C846D01A2612080000000002 /* FeedAccountPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -130,11 +133,14 @@
 		A11C0DE02110202600000032 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A11C0DE02110202600000034 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A11C0DE07122026000000002 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A11CFEEDEC08202600000002 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		AC7CF9E583578ED3B00C2592 /* DHBWPlannerWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DHBWPlannerWatchApp.swift; sourceTree = "<group>"; };
 		AF277DCFFFF123FFC6DF26C7 /* Pods_App.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_App.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.release.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.release.xcconfig"; sourceTree = "<group>"; };
 		B205FF7B88E3BC308F9EA09A /* WatchSyncStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchSyncStore.swift; sourceTree = "<group>"; };
 		BA717A1B3F4AEAA63E544A8E /* CourseLiveActivityWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CourseLiveActivityWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C846D01A2607310000000002 /* DualisDocumentPreviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualisDocumentPreviewPlugin.swift; sourceTree = "<group>"; };
+		C846D01A2612080000000002 /* FeedAccountPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedAccountPlugin.swift; sourceTree = "<group>"; };
 		CE8C499060A94A692E00EE95 /* DHBWPlannerWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DHBWPlannerWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-App.debug.xcconfig"; path = "Pods/Target Support Files/Pods-App/Pods-App.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -220,7 +226,10 @@
 				A11C0DE02110202600000032 /* PrivacyInfo.xcprivacy */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
+				A11CFEEDEC08202600000002 /* GoogleService-Info.plist */,
 				A11C0DE01707202600000002 /* ViewController.swift */,
+				C846D01A2607310000000002 /* DualisDocumentPreviewPlugin.swift */,
+				C846D01A2612080000000002 /* FeedAccountPlugin.swift */,
 				7396AA001981431100000002 /* PlannerSettingsForm.swift */,
 				7396AA001981431100000003 /* PlannerModulesForm.swift */,
 				7396AA001981431100000001 /* NativePlannerUI.swift */,
@@ -367,6 +376,9 @@
 						LastSwiftMigration = 1100;
 						ProvisioningStyle = Automatic;
 						SystemCapabilities = {
+							com.apple.AssociatedDomains = {
+								enabled = 1;
+							};
 							com.apple.InAppPurchase = {
 								enabled = 1;
 							};
@@ -414,6 +426,7 @@
 				A11C0DE02110202600000031 /* PrivacyInfo.xcprivacy in Resources */,
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
+				A11CFEEDEC08202600000001 /* GoogleService-Info.plist in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
@@ -503,6 +516,8 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A11C0DE01707202600000001 /* ViewController.swift in Sources */,
+				C846D01A2607310000000001 /* DualisDocumentPreviewPlugin.swift in Sources */,
+				C846D01A2612080000000001 /* FeedAccountPlugin.swift in Sources */,
 				7396AA001981431100000012 /* PlannerSettingsForm.swift in Sources */,
 				7396AA001981431100000013 /* PlannerModulesForm.swift in Sources */,
 				7396AA001981431100000011 /* NativePlannerUI.swift in Sources */,
@@ -569,7 +584,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = "DHBWPlannerWatch/Widget-Info.plist";
 				MARKETING_VERSION = 1.6.0;
@@ -589,7 +604,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = DHBWPlannerWatch/Info.plist;
 				MARKETING_VERSION = 1.6.0;
@@ -610,7 +625,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CourseLiveActivityWidget/Widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CourseLiveActivityWidget/Info.plist;
@@ -749,11 +764,12 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = FC68EB0AF532CFC21C3344DD /* Pods-App.debug.xcconfig */;
 			buildSettings = {
+				APS_ENVIRONMENT = development;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = SupporterGold;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -775,11 +791,12 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = AF51FD2D460BCFE21FA515B2 /* Pods-App.release.xcconfig */;
 			buildSettings = {
+				APS_ENVIRONMENT = production;
 				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = SupporterGold;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -803,7 +820,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CourseLiveActivityWidget/Widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CourseLiveActivityWidget/Info.plist;
@@ -828,7 +845,7 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = "DHBWPlannerWatch/Widget-Info.plist";
 				MARKETING_VERSION = 1.6.0;
@@ -847,7 +864,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 30;
+				CURRENT_PROJECT_VERSION = 68;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = DHBWPlannerWatch/Info.plist;
 				MARKETING_VERSION = 1.6.0;

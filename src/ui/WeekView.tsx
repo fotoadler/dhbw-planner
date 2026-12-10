@@ -8,7 +8,6 @@ import { timeLabel } from './CourseView';
 import { scheduleModuleKey } from '../schedule/modules';
 import { useLongPress } from './gestures/useLongPress';
 
-const SWIPE_THRESHOLD = 60;
 const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 interface Props {
@@ -125,7 +124,6 @@ export function WeekView({
   const currentDay = berlinDayKey(now);
   const showWeekend = weekDays.length > 0 && isCurrentWeekendWeek(weekDays[0], currentDay);
   const highlightedDay = suppliedNow ? today : currentDay;
-  const touch = useRef<{ x: number; y: number; axis: 'horizontal' | 'vertical' | null } | null>(null);
   const initialPinchDist = useRef<number | null>(null);
   const initialHourHeight = useRef<number>(hourPx);
   const pressedEntry = useRef<ScheduleEntry | null>(null);
@@ -134,15 +132,21 @@ export function WeekView({
   } : undefined);
   const suppressTap = useRef(false);
   const viewRef = useRef<HTMLDivElement>(null);
+  const cancelLongPressRef = useRef(longPress.onPointerCancel);
+  cancelLongPressRef.current = longPress.onPointerCancel;
   const moveHandlerRef = useRef<((event: TouchEvent) => void) | null>(null);
 
   useEffect(() => {
     const view = viewRef.current;
     const move = (event: TouchEvent) => moveHandlerRef.current?.(event);
-    // React delegates touchmove passively. Pinch and horizontal week swipes
-    // need a cancellable listener so the browser cannot also scroll/zoom.
+    // Pinch needs a cancellable listener so the browser cannot also scroll or zoom.
+    const cancelPress = () => cancelLongPressRef.current();
     view?.addEventListener('touchmove', move, { passive: false });
-    return () => view?.removeEventListener('touchmove', move);
+    view?.addEventListener('planner-horizontal-swipe', cancelPress);
+    return () => {
+      view?.removeEventListener('touchmove', move);
+      view?.removeEventListener('planner-horizontal-swipe', cancelPress);
+    };
   }, []);
 
   // Sobald die gespeicherte Höhe nachgezogen ist, den Übergangswert verwerfen.
@@ -198,15 +202,11 @@ export function WeekView({
       const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
       initialPinchDist.current = d;
       initialHourHeight.current = hourPx;
-      // Der erste Finger hat einen Swipe-Start hinterlassen. Würde der beim
-      // Loslassen noch ausgewertet, sprang das Zoomen in die Nachbarwoche.
-      touch.current = null;
       cancelLongPress();
       suppressTap.current = true;
     } else if (e.touches.length === 1) {
       if (initialPinchDist.current !== null) return;
       suppressTap.current = false;
-      touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null };
     }
   };
 
@@ -219,45 +219,21 @@ export function WeekView({
       setPinchHourHeight(nextHeight);
       return;
     }
-    if (e.touches.length === 1 && touch.current) {
-      const dx = e.touches[0].clientX - touch.current.x;
-      const dy = e.touches[0].clientY - touch.current.y;
-      if (!touch.current.axis && Math.max(Math.abs(dx), Math.abs(dy)) >= 8) {
-        touch.current.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
-        suppressTap.current = true;
-        cancelLongPress();
-      }
-      if (touch.current.axis === 'horizontal') {
-        // Horizontale Sprünge dürfen den vertikalen Stundenplan nicht mitziehen.
-        e.preventDefault();
-      }
-    }
   };
   moveHandlerRef.current = onTouchMove;
 
-  const onTouchEnd = (e: React.TouchEvent) => {
+  const onTouchEnd = () => {
     const wasPinching = initialPinchDist.current !== null;
     initialPinchDist.current = null;
     if (wasPinching) {
       // Erst jetzt persistieren – einmal pro Geste statt einmal pro Frame.
       if (pinchHourHeight !== null && pinchHourHeight !== hourHeight) onHourHeightChange?.(pinchHourHeight);
-      touch.current = null;
-      return;
     }
-    if (!touch.current) return;
-    if (e.changedTouches.length > 0) {
-      const dx = e.changedTouches[0].clientX - touch.current.x;
-      const dy = e.changedTouches[0].clientY - touch.current.y;
-      if (touch.current.axis === 'horizontal' && Math.abs(dx) > SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy) * 1.5) {
-        onSwipeWeek(dx < 0 ? 1 : -1);
-      }
-    }
-    touch.current = null;
   };
 
   return (
     <div ref={viewRef} className="weekview" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
-      onTouchCancel={() => { touch.current = null; initialPinchDist.current = null; setPinchHourHeight(null); cancelLongPress(); suppressTap.current = true; }}>
+      onTouchCancel={() => { initialPinchDist.current = null; setPinchHourHeight(null); cancelLongPress(); suppressTap.current = true; }}>
       <div className="weekview__header" style={{ gridTemplateColumns: gridColumns }}>
         <div className="weekview__gutter">
           <button

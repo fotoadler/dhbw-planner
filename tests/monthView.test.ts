@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MonthView } from '../src/ui/MonthView';
+import { SwipeTrack } from '../src/ui/gestures/SwipeTrack';
 import { monthDays, monthTitle, monthWeekKeys, shiftMonth } from '../src/ui/monthLayout';
 import type { ScheduleEntry } from '../src/types';
 
@@ -42,6 +43,7 @@ afterEach(() => {
   if (root) act(() => root!.unmount());
   root = undefined;
   container?.remove();
+  vi.unstubAllGlobals();
 });
 
 describe('Monatsansicht', () => {
@@ -73,8 +75,17 @@ function mountSwipe() {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   const onSelectDay = vi.fn(), onShiftMonth = vi.fn();
-  act(() => root!.render(createElement(MonthView, { selectedDay: '2026-10-01', today: '2026-10-11', entriesByDay: {}, onSelectDay, onShiftMonth })));
-  return { onSelectDay, onShiftMonth, day: container.querySelector<HTMLButtonElement>('[data-day="2026-10-11"]')! };
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  act(() => root!.render(createElement(SwipeTrack, {
+    activeKey: '2026-10', onChange: onShiftMonth,
+    panes: ([-1, 0, 1] as const).map(position => {
+      const selectedDay = position ? shiftMonth('2026-10-01', position) : '2026-10-01';
+      return { key: selectedDay.slice(0, 7), position,
+        content: createElement(MonthView, { selectedDay, today: '2026-10-11', entriesByDay: {}, onSelectDay, onShiftMonth }) };
+    }),
+  })));
+  Object.defineProperty(container.querySelector('.swipe-viewport')!, 'clientWidth', { value: 400 });
+  return { onSelectDay, onShiftMonth, day: container.querySelector<HTMLButtonElement>('[data-pane="2026-10"] [data-day="2026-10-11"]')! };
 }
 function touch(target: Element, type: string, points: number[][]) {
   const event = new Event(type, { bubbles: true, cancelable: true });

@@ -23,6 +23,7 @@ export function useViewedSchedule(profile: CourseProfile | undefined) {
   const [loadingKey, setLoadingKey] = useState<string>();
   const [directory, setDirectory] = useState<LecturerDirectory>({});
   const snapshots = useRef(new Map<string, Snapshot>());
+  const pendingWeeks = useRef(new Map<string, Promise<void>>());
   const currentProfile = useRef(profile);
   currentProfile.current = profile;
   const generation = useRef(0);
@@ -52,7 +53,7 @@ export function useViewedSchedule(profile: CourseProfile | undefined) {
         etag = result.etag ?? cached?.etag;
       } else {
         const result = await fetchWeeks(selected.rapla!, addDaysYmd(mondayOf(new Date()), -91), 28);
-        weeks = { ...cached?.weeks, ...Object.fromEntries(result.weeks) };
+        weeks = { ...snapshots.current.get(sourceKey)?.weeks, ...Object.fromEntries(result.weeks) };
         offline = result.failedWeeks.length > 0;
       }
       if (request !== generation.current || cacheKey(currentProfile.current!) !== sourceKey) return;
@@ -96,15 +97,24 @@ export function useViewedSchedule(profile: CourseProfile | undefined) {
   const ensureWeek = useCallback(async (key: string) => {
     const selected = currentProfile.current;
     if (!sourceKey || selected?.scheduleSource !== 'rapla' || !selected.rapla) return;
-    const cached = snapshots.current.get(sourceKey);
-    if (cached?.weeks[key]) return;
+    if (snapshots.current.get(sourceKey)?.weeks[key]) return;
     const request = generation.current;
-    try {
-      const entries = await fetchWeek(selected.rapla, parseYmdKey(key));
-      if (request !== generation.current) return;
-      const latest = snapshots.current.get(sourceKey);
-      store({ key: sourceKey, weeks: { ...latest?.weeks, [key]: entries }, updatedAt: new Date(), etag: latest?.etag, offline: false });
-    } catch { /* The regular refresh provides the offline state. */ }
+    const pending = `${request}:${sourceKey}:${key}`;
+    const current = pendingWeeks.current.get(pending);
+    if (current) return current;
+    const rapla = selected.rapla;
+    const load = async () => {
+      try {
+        const entries = await fetchWeek(rapla, parseYmdKey(key));
+        if (request !== generation.current) return;
+        const latest = snapshots.current.get(sourceKey);
+        store({ key: sourceKey, weeks: { ...latest?.weeks, [key]: entries }, updatedAt: new Date(), etag: latest?.etag, offline: false });
+      } catch { /* The regular refresh provides the offline state. */ }
+      finally { pendingWeeks.current.delete(pending); }
+    };
+    const task = load();
+    pendingWeeks.current.set(pending, task);
+    return task;
   }, [sourceKey, store]);
 
   // The key check clears old data in the same render as the profile switch.

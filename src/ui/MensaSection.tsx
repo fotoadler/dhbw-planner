@@ -1,6 +1,7 @@
 /** Gemeinsame Mensa-UI; Inhalt und Normalisierung kommen aus dem Standortprofil. */
 
 import { useEffect, useMemo, useState } from 'react';
+import { DietIcon, DietLegend, getDietMarks } from './MensaDietIcon';
 import type { DiningDay, DiningFacility, DiningLoadStatus, DiningMeal, DiningPartner, DiningSnapshot } from '../mensa/model';
 import {
   DINING_SITE_OPTIONS,
@@ -43,7 +44,8 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
   const selectedFacility = facilities.find((facility) => facility.id === selectedFacilityId) ?? facilities[0];
   const singleFacility = (facilities.length || profile.facilities.length) === 1;
   const title = singleFacility ? selectedFacility?.name ?? profile.facilities[0]?.name : undefined;
-  const hours = selectedFacility?.mealHours ?? (selectedFacility?.kind === 'external-menu' ? selectedFacility.openingHours : undefined);
+  const hours = selectedFacility?.mealHours?.replace(/^Mittagessen\s+(?=\d{1,2}:\d{2})/i, '')
+    ?? (selectedFacility?.kind === 'external-menu' ? selectedFacility.openingHours : undefined);
   return (
     <section className="mensa" aria-label={`Speiseplan ${profile.label}`}>
       <div className="mensa__header">
@@ -176,7 +178,7 @@ function DayMenu({ day, nextDay }: { day: DiningDay | undefined; nextDay: Dining
   }
 
   const groups = groupMeals(day.meals);
-  const legendDiets = new Set(day.meals.flatMap((meal) => [...getDietIcons(meal.dietaryLabels)]));
+  const legendMarks = new Set(day.meals.flatMap((meal) => getDietMarks(meal.dietaryLabels).marks));
   return (
     <>
       {day.status === 'partial' && (
@@ -188,64 +190,26 @@ function DayMenu({ day, nextDay }: { day: DiningDay | undefined; nextDay: Dining
           {meals.map((meal) => <MealRow key={meal.id} meal={meal} />)}
         </section>
       ))}
-      {legendDiets.size > 0 && (
-        <ul className="mensa__dietlegend" aria-label="Legende der Speiseplan-Symbole">
-          {Array.from(legendDiets, (diet) => (
-            <li key={diet}><DietIcon diet={diet} decorative />{diet}</li>
-          ))}
-        </ul>
-      )}
+      <DietLegend marks={legendMarks} />
     </>
   );
 }
 
-type PlantDiet = 'Vegan' | 'Vegetarisch';
-
-const PLANT_DIETS = new Map<string, PlantDiet>([
-  ['vegan', 'Vegan'],
-  ['vegetarisch', 'Vegetarisch'],
-  ['vegetarian', 'Vegetarisch'],
-]);
-
-const MEAT_OR_FISH_LABELS = new Set([
-  'fleisch', 'fleischhaltig', 'schwein', 'schweinefleisch', 'rind', 'rindfleisch',
-  'rind/kalb', 'kalb', 'kalbfleisch', 'geflügel', 'hähnchen', 'pute', 'lamm',
-  'wild', 'fisch', 'fisch/meeresfrüchte', 'meeresfrüchte',
-]);
-
-function getDietIcons(labels: string[]): Set<PlantDiet> {
-  const normalizedLabels = labels.map((label) => label.trim().toLowerCase());
-  const diets = new Set<PlantDiet>();
-  // A single menu row can combine several options. Keep mixed source labels together.
-  if (normalizedLabels.some((label) => MEAT_OR_FISH_LABELS.has(label.replace(/\s*\/\s*/g, '/')))) {
-    return diets;
-  }
-  for (const label of normalizedLabels) {
-    const diet = PLANT_DIETS.get(label);
-    if (diet) diets.add(diet);
-  }
-  return diets;
-}
-
 function MealRow({ meal }: { meal: DiningMeal }) {
-  const dietIcons = getDietIcons(meal.dietaryLabels);
-  const textLabels = meal.dietaryLabels.filter((label) => {
-    const diet = PLANT_DIETS.get(label.trim().toLowerCase());
-    return !diet || !dietIcons.has(diet);
-  });
+  const { marks, notes } = getDietMarks(meal.dietaryLabels);
 
   const hasDetails = Boolean(
     meal.englishTitle || meal.prices.employee !== undefined || meal.prices.guest !== undefined ||
-    meal.allergens.length > 0 || meal.additives.length > 0 || meal.co2Grams !== undefined,
+    meal.allergens.length > 0 || meal.additives.length > 0 || meal.co2Grams !== undefined || notes.length > 0,
   );
   return (
     <article className="mensa__item">
       <div className="mensa__mealrow">
         <p className="mensa__meal">
           {meal.title}
-          {dietIcons.size > 0 && (
+          {marks.length > 0 && (
             <>{' '}<span className="mensa__dieticons">
-              {Array.from(dietIcons, (diet) => <DietIcon key={diet} diet={diet} />)}
+              {marks.map((mark) => <DietIcon key={mark} mark={mark} />)}
             </span></>
           )}
         </p>
@@ -255,12 +219,10 @@ function MealRow({ meal }: { meal: DiningMeal }) {
           </span>
         )}
       </div>
-      {textLabels.length > 0 && (
-        <p className="mensa__meta">{textLabels.map((label) => <span className="mensa__tag" key={label}>{label}</span>)}</p>
-      )}
       {hasDetails && (
         <details className="mensa__details">
           <summary>Details</summary>
+          {notes.length > 0 && <p>Kennzeichnungen: {notes.join(', ')}</p>}
           {meal.englishTitle && <p>{meal.englishTitle}</p>}
           {meal.prices.employee !== undefined && <p>Beschäftigte: {formatPrice(meal.prices.employee)}{meal.priceUnit === 'per-100g' ? '/100 g' : ''}</p>}
           {meal.prices.guest !== undefined && <p>Gäste: {formatPrice(meal.prices.guest)}{meal.priceUnit === 'per-100g' ? '/100 g' : ''}</p>}
@@ -270,24 +232,6 @@ function MealRow({ meal }: { meal: DiningMeal }) {
         </details>
       )}
     </article>
-  );
-}
-
-function DietIcon({ diet, decorative = false }: { diet: PlantDiet; decorative?: boolean }) {
-  return (
-    <svg
-      className="mensa__dieticon"
-      viewBox="0 0 16 16"
-      role={decorative ? undefined : 'img'}
-      aria-label={decorative ? undefined : diet}
-      aria-hidden={decorative || undefined}
-    >
-      {diet === 'Vegan' ? (
-        <path d="M8 13.5V7.8m0 1.4C4.8 9.2 2.5 7.3 2.5 4c3.4 0 5.5 1.9 5.5 5.2Zm0-.8c0-3.2 2.1-5.1 5.5-5.1 0 3.3-2.3 5.1-5.5 5.1Z" />
-      ) : (
-        <path d="M3 13.5 10 6M4.6 11.8C1.8 6.6 6 3.5 12.9 3.1c.3 6.5-3.3 10.1-8.3 8.7Z" />
-      )}
-    </svg>
   );
 }
 

@@ -7,10 +7,14 @@ import UIKit
  * bedienbare Inhalte mit den Safe Areas aus den Systemleisten heraus.
  */
 final class ViewController: CAPBridgeViewController, EmbeddedMailAppearanceDelegate {
+    weak var plannerShell: PlannerShellController?
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SupporterIconPlugin())
         bridge?.registerPluginInstance(ScheduleWidgetsPlugin())
         bridge?.registerPluginInstance(NativePlannerUIPlugin())
+        bridge?.registerPluginInstance(DualisDocumentPreviewPlugin())
+        bridge?.registerPluginInstance(FeedAccountPlugin())
     }
     override var prefersStatusBarHidden: Bool { false }
 
@@ -21,12 +25,17 @@ final class ViewController: CAPBridgeViewController, EmbeddedMailAppearanceDeleg
     override var prefersHomeIndicatorAutoHidden: Bool { false }
 
     func embeddedMailBackgroundDidChange(_ color: UIColor?) {
-        (parent as? PlannerShellController)?.updateMailBackground(color)
+        plannerShell?.updateMailBackground(color)
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        plannerShell?.contentSafeAreaDidChange()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {

@@ -1,0 +1,9 @@
+.feed-channel-options { position: relative; }
+.feed-channel-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 3;
+  display: grid; width: max-content; max-width: min(250px, 80vw); padding: 3px; gap: 2px;
+  background: var(--surface, var(--bg)); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 12%);
+}
+.feed-channel-menu[hidden] { display: none; }
+.feed-channel-menu .feed-button { min-height: 36px; justify-content: flex-start; text-align: start; border: 0; }

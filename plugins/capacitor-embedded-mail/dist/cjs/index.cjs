@@ -7,6 +7,8 @@ const EmbeddedMail = core.registerPlugin('EmbeddedMail', {
         throw new Error('EmbeddedMail is only available in the native app.');
       }
 
+      async move() {}
+
       async close() {}
     },
   }).then((m) => new m.EmbeddedMailWeb()),

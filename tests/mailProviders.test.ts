@@ -11,10 +11,9 @@ describe('mail provider mapping', () => {
     expect(mailProviderForSite(undefined)).toBeNull();
   });
 
-  it('keeps the OWA host separate from the /owa path', () => {
-    expect(new URL(RAVENSBURG_MAIL_PROVIDER.webmailUrl).hostname).toBe('webmail1.dhbw-ravensburg.de');
-    expect(RAVENSBURG_MAIL_PROVIDER.webmailUrl).toMatch(/\/owa\/$/);
-    expect(RAVENSBURG_MAIL_PROVIDER.fallbackUrls).toEqual(['https://webmail.dhbw-ravensburg.de/owa/']);
+  it.each(['RV', 'FN'] as const)('uses the official OWA endpoint for %s', (site) => {
+    expect(mailProviderForSite(site)?.webmailUrl).toBe('https://webmail.dhbw-ravensburg.de/owa');
+    expect(mailProviderForSite(site)?.fallbackUrls).toBeUndefined();
     expect(RAVENSBURG_MAIL_PROVIDER.usernameHint).toBe('DOMAB\\Benutzername');
   });
 

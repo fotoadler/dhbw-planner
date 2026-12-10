@@ -22,4 +22,5 @@
     <color name="planner_active_tab">#F1F1F1</color>
     <color name="planner_active_tab_content">#A50013</color>
     <color name="planner_divider">#EAEAEA</color>
+    <color name="planner_mensa_surface">#F7F7F7</color>
 </resources>

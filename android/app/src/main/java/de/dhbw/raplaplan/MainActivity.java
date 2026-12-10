@@ -37,6 +37,8 @@ public class MainActivity extends BridgeActivity implements EmbeddedMailAppearan
         registerPlugin(SupporterIconPlugin.class);
         registerPlugin(ScheduleWidgetsPlugin.class);
         registerPlugin(NativePlannerUIPlugin.class);
+        registerPlugin(DualisDocumentPreviewPlugin.class);
+        registerPlugin(FeedAccountPlugin.class);
         super.onCreate(savedInstanceState);
         configureEdgeToEdge();
         syncSystemBars(getResources().getConfiguration());

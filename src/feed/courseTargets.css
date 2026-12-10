@@ -1,0 +1,18 @@
+.feed-course-target { display: grid; gap: 6px; }
+.feed-course-target-header { position: relative; display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.feed-course-target-picker summary { width: fit-content; cursor: pointer; list-style: none; }
+.feed-course-target-picker summary::-webkit-details-marker { display: none; }
+.feed-course-target-picker summary svg { width: 16px; height: 16px; }
+.feed-course-target-picker .feed-course-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 3;
+  width: min(260px, 100%);
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface, var(--bg));
+  box-shadow: 0 8px 20px rgb(0 0 0 / 12%);
+}
+.feed-course-target-picker .feed-course-options small { display: block; font-weight: 400; }

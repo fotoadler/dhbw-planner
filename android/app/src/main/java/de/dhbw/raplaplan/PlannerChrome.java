@@ -3,9 +3,12 @@ package de.dhbw.raplaplan;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -36,10 +39,13 @@ final class PlannerChrome {
     private static final int CALENDAR = 1;
     private static final int DUALIS = 2;
     private static final int MAIL = 3;
+    private static final int FEED = 4;
 
     private final MainActivity activity;
     private final CoordinatorLayout body;
+    private final WebView webView;
     private final LinearLayout root;
+    private final Paint navigationInsetPaint = new Paint();
     private MaterialToolbar toolbar;
     private BottomNavigationView tabs;
     private View tabDivider;
@@ -52,6 +58,9 @@ final class PlannerChrome {
     private ColorStateList defaultTabIndicator;
     private Integer mailPageColor;
     private boolean mailSelected;
+    private boolean feedSelected;
+    private boolean feedAccountOpen;
+    private String feedInsetsSnapshot;
     private boolean tabsVisible;
     private int colorSurface;
     private boolean dark;
@@ -63,11 +72,21 @@ final class PlannerChrome {
 
     PlannerChrome(MainActivity activity, WebView webView) {
         this.activity = activity;
+        this.webView = webView;
         body = (CoordinatorLayout) webView.getParent();
         ViewGroup content = (ViewGroup) body.getParent();
         ViewGroup.LayoutParams frame = body.getLayoutParams();
         content.removeView(body);
-        root = new LinearLayout(activity);
+        root = new LinearLayout(activity) {
+            @Override
+            protected void onDraw(Canvas canvas) {
+                super.onDraw(canvas);
+                if (getPaddingBottom() > 0) {
+                    canvas.drawRect(0, getHeight() - getPaddingBottom(), getWidth(), getHeight(), navigationInsetPaint);
+                }
+            }
+        };
+        root.setWillNotDraw(false);
         root.setOrientation(LinearLayout.VERTICAL);
         root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         content.addView(root, frame);
@@ -113,8 +132,15 @@ final class PlannerChrome {
         String selected = tabModel == null || tabModel.isNull("selected") ? "" : tabModel.optString("selected");
         tabsVisible = hasTabs && !selected.isEmpty() && !blocked;
         mailSelected = tabsVisible && "mail".equals(selected);
-        renderSurfaces();
+        feedSelected = tabsVisible && "feed".equals(selected);
+        feedAccountOpen = feedSelected && tabModel.optBoolean("feedAccountOpen");
+        positionTabs();
+        boolean mensaBackground = tabsVisible && "calendar".equals(selected) && tabModel.optBoolean("mensaBackground");
+        renderSurfaces(mensaBackground);
         toolbar.setVisibility(header == null || blocked ? View.GONE : View.VISIBLE);
+        toolbar.setAlpha(feedAccountOpen ? 0.62f : 1f);
+        toolbar.setImportantForAccessibility(feedAccountOpen ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if (header != null) renderHeader(header);
 
         if (hasTabs) renderTabs(tabModel, selected);
@@ -129,7 +155,7 @@ final class PlannerChrome {
         else updateTabVisibility(false);
     }
 
-    private void renderSurfaces() {
+    private void renderSurfaces(boolean mensaBackground) {
         Integer page = mailSelected ? mailPageColor : null;
         int surface = page == null ? colorSurface : page;
         boolean darkSurface = page == null ? dark : ColorUtils.calculateLuminance(surface) < 0.179;
@@ -137,8 +163,11 @@ final class PlannerChrome {
         root.setBackgroundColor(surface);
         toolbar.setBackgroundColor(surface);
         toolbar.setTitleTextColor(toolbarInk);
-        tabs.setBackgroundColor(surface);
-        tabDivider.setBackgroundColor(page == null ? themed.getColor(R.color.planner_divider) : surface);
+        int tabSurface = mensaBackground ? themed.getColor(R.color.planner_mensa_surface) : surface;
+        tabs.setBackgroundColor(feedSelected ? ColorUtils.setAlphaComponent(tabSurface, 232) : tabSurface);
+        tabDivider.setBackgroundColor(page == null && !mensaBackground ? themed.getColor(R.color.planner_divider) : tabSurface);
+        navigationInsetPaint.setColor(tabSurface);
+        root.invalidate();
         if (page == null) {
             tabs.setItemIconTintList(defaultTabIconTint);
             tabs.setItemTextColor(defaultTabTextColor);
@@ -160,7 +189,7 @@ final class PlannerChrome {
         int scroll = settings == null ? 0 : settings.getScrollY();
         if (toolbar != null) {
             root.removeView(toolbar);
-            root.removeView(tabs);
+            ((ViewGroup) tabs.getParent()).removeView(tabs);
             root.removeView(tabDivider);
             body.removeView(settings);
         }
@@ -192,8 +221,13 @@ final class PlannerChrome {
         tabs.setItemActiveIndicatorEnabled(true);
         ViewCompat.setOnApplyWindowInsetsListener(tabs, (view, insets) -> insets);
         tabs.setOnItemSelectedListener(item -> {
-            if (blocked) return false;
-            String id = item.getItemId() == CALENDAR ? "calendar" : item.getItemId() == DUALIS ? "dualis" : "mail";
+            if (blocked || feedAccountOpen) return false;
+            String id = switch (item.getItemId()) {
+                case DUALIS -> "dualis";
+                case MAIL -> "mail";
+                case FEED -> "feed";
+                default -> "calendar";
+            };
             emit("tab", id);
             return true;
         });
@@ -201,6 +235,8 @@ final class PlannerChrome {
         tabDivider.setBackgroundColor(themed.getColor(R.color.planner_divider));
         root.addView(tabDivider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
         root.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tabs.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                publishFeedInsets());
 
         settings = new PlannerSettingsView(themed, this::emit);
         body.addView(settings, new CoordinatorLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -208,7 +244,7 @@ final class PlannerChrome {
     }
 
     private void renderHeader(JSONObject header) {
-        String snapshot = header.toString() + blocked + toolbarInk;
+        String snapshot = header.toString() + blocked + feedAccountOpen + toolbarInk;
         if (snapshot.equals(lastHeader)) return;
         lastHeader = snapshot;
         toolbar.setTitle(header.optString("title"));
@@ -221,6 +257,9 @@ final class PlannerChrome {
         Menu menu = toolbar.getMenu();
         menu.clear();
         if (header.optBoolean("showSettings")) addAction(menu, "Einstellungen", R.drawable.planner_settings, "openSettings", true);
+        if (header.optBoolean("showFeedAccount")) {
+            addAction(menu, "Feed-Konto", R.drawable.planner_feed_account, "openFeedAccount", true);
+        }
         if (header.optBoolean("today")) addAction(menu, "Heute", 0, "today", true);
         if (header.optBoolean("share")) addAction(menu, "Stundenplan teilen", R.drawable.planner_share, "shareCalendar", false);
         JSONArray profiles = header.optJSONArray("profiles");
@@ -237,14 +276,21 @@ final class PlannerChrome {
         Menu menu = tabs.getMenu();
         String mail = state.optString("mailLabel", "");
         boolean hasMail = !mail.isEmpty();
-        if (menu.size() != (hasMail ? 3 : 2)) {
+        boolean hasFeed = state.optBoolean("feedEnabled");
+        if (menu.size() == 0 || hasMail != (menu.findItem(MAIL) != null) || hasFeed != (menu.findItem(FEED) != null)) {
             menu.clear();
             addTab(menu, CALENDAR, "Kalender", R.drawable.planner_calendar);
+            if (hasFeed) addTab(menu, FEED, "Feed", R.drawable.planner_feed);
             addTab(menu, DUALIS, "Dualis", R.drawable.planner_school);
             if (hasMail) addTab(menu, MAIL, "Mail", R.drawable.planner_mail);
         }
         if (hasMail) MenuItemCompat.setContentDescription(menu.findItem(MAIL), mail);
-        int id = "dualis".equals(selected) ? DUALIS : "mail".equals(selected) && hasMail ? MAIL : CALENDAR;
+        int id = switch (selected) {
+            case "dualis" -> DUALIS;
+            case "mail" -> hasMail ? MAIL : CALENDAR;
+            case "feed" -> hasFeed ? FEED : CALENDAR;
+            default -> CALENDAR;
+        };
         menu.findItem(id).setChecked(true);
         for (int i = 0; i < menu.size(); i++) menu.getItem(i).setEnabled(!blocked);
     }
@@ -284,9 +330,9 @@ final class PlannerChrome {
     }
 
     private void attachAction(MenuItem item, String name, Object value) {
-        item.setEnabled(!blocked);
+        item.setEnabled(!blocked && !feedAccountOpen);
         item.setOnMenuItemClickListener(ignored -> {
-            if (blocked) return false;
+            if (blocked || feedAccountOpen) return false;
             emit(name, value);
             return true;
         });
@@ -309,7 +355,7 @@ final class PlannerChrome {
         root.getLocationInWindow(position);
         View decor = root.getRootView();
         boolean reserveBars = active && !blocked;
-        int imeBottom = mailSelected ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+        int imeBottom = mailSelected || feedSelected ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
         updateTabVisibility(imeBottom > bars.bottom);
         int left = reserveBars ? Math.max(0, bars.left - position[0]) : 0;
         int top = reserveBars ? Math.max(0, bars.top - position[1]) : 0;
@@ -323,9 +369,38 @@ final class PlannerChrome {
     }
 
     private void updateTabVisibility(boolean mailKeyboardVisible) {
-        int visibility = tabsVisible && !mailKeyboardVisible ? View.VISIBLE : View.GONE;
+        int visibility = tabsVisible && !mailKeyboardVisible && !feedAccountOpen ? View.VISIBLE : View.GONE;
         tabs.setVisibility(visibility);
-        tabDivider.setVisibility(visibility);
+        tabDivider.setVisibility(feedSelected ? View.GONE : visibility);
+        publishFeedInsets();
+    }
+
+    private void positionTabs() {
+        ViewGroup target = feedSelected ? body : root;
+        if (tabs.getParent() != target) {
+            ((ViewGroup) tabs.getParent()).removeView(tabs);
+            if (feedSelected) {
+                CoordinatorLayout.LayoutParams params = new CoordinatorLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                params.gravity = Gravity.BOTTOM;
+                body.addView(tabs, params);
+            } else {
+                root.addView(tabs, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+        }
+    }
+
+    private void publishFeedInsets() {
+        int height = tabs.getVisibility() == View.VISIBLE ? Math.max(dp(58), tabs.getHeight()) : 0;
+        int cssHeight = Math.round(height / activity.getResources().getDisplayMetrics().density);
+        String script = feedSelected
+                ? "document.documentElement.dataset.plannerAndroidFeedOverlay='';"
+                    + "document.documentElement.style.setProperty('--planner-feed-tab-height','" + cssHeight + "px');"
+                : "delete document.documentElement.dataset.plannerAndroidFeedOverlay;";
+        if (Objects.equals(feedInsetsSnapshot, script)) return;
+        feedInsetsSnapshot = script;
+        webView.evaluateJavascript(script, null);
     }
 
     private void emit(String name, Object value) {

@@ -15,11 +15,11 @@ def capacitor_pods
   pod 'CapacitorHaptics', :path => '../../node_modules/@capacitor/haptics'
   pod 'CapacitorLocalNotifications', :path => '../../node_modules/@capacitor/local-notifications'
   pod 'CapacitorPreferences', :path => '../../node_modules/@capacitor/preferences'
+  pod 'CapacitorPushNotifications', :path => '../../node_modules/@capacitor/push-notifications'
   pod 'CapacitorStatusBar', :path => '../../node_modules/@capacitor/status-bar'
   pod 'CapgoNativePurchases', :path => '../../node_modules/@capgo/native-purchases'
   pod 'DhbwCapacitorAppReview', :path => '../../plugins/capacitor-app-review'
   pod 'DhbwCapacitorCalendarSync', :path => '../../plugins/capacitor-calendar-sync'
-  pod 'DhbwCapacitorCommunityMessaging', :path => '../../plugins/capacitor-community-messaging'
   pod 'DhbwCapacitorCourseLiveActivity', :path => '../../plugins/capacitor-course-live-activity'
   pod 'DhbwCapacitorEmbeddedMail', :path => '../../plugins/capacitor-embedded-mail'
   pod 'DhbwCapacitorSecureStorage', :path => '../../plugins/capacitor-secure-storage'
@@ -28,7 +28,7 @@ end
 
 target 'App' do
   capacitor_pods
-  # Add your Pods here
+  pod 'FirebaseMessaging', '~> 11.0'
 end
 
 post_install do |installer|

@@ -31,6 +31,7 @@ struct PlannerSettingsModel: Decodable, Equatable {
     let reminderMinutes: Int
     let supportCopy: String
     let restoreBusy: Bool
+    let usageAvailable: Bool?
     let restoreMessage: String
     let links: Links
 }
@@ -137,6 +138,11 @@ struct PlannerSettingsForm: View {
                 picker("Design", value: store.binding("themeMode", \.theme), options: model.themeOptions)
                 picker("Kalenderstart", value: store.binding("defaultCalendarView", \.calendarView), options: model.calendarOptions)
                 picker("Mensa-Speiseplan", value: store.binding("mensa", \.mensa), options: model.mensaOptions)
+                if model.usageAvailable == true {
+                    Button { store.send("usageSettings", nil) } label: {
+                        Label("Nutzungsstatistik", systemImage: "chart.bar")
+                    }
+                }
             }
 
             Section("Mitteilungen") {

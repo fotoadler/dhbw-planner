@@ -584,10 +584,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = "DHBWPlannerWatch/Widget-Info.plist";
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.watchkitapp.widget;
 				PRODUCT_NAME = DHBWPlannerWatchWidget;
 				SDKROOT = watchos;
@@ -604,10 +604,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = DHBWPlannerWatch/Info.plist;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.watchkitapp;
 				PRODUCT_NAME = DHBWPlannerWatch;
 				SDKROOT = watchos;
@@ -625,7 +625,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CourseLiveActivityWidget/Widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CourseLiveActivityWidget/Info.plist;
@@ -635,7 +635,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.CourseLiveActivityWidgetExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -769,7 +769,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -777,7 +777,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -796,7 +796,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
@@ -804,7 +804,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -820,7 +820,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = CourseLiveActivityWidget/Widget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = CourseLiveActivityWidget/Info.plist;
@@ -830,7 +830,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.CourseLiveActivityWidgetExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -845,10 +845,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = "DHBWPlannerWatch/Widget-Info.plist";
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.watchkitapp.widget;
 				PRODUCT_NAME = DHBWPlannerWatchWidget;
 				SDKROOT = watchos;
@@ -864,10 +864,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = DHBWPlannerWatch/DHBWPlannerWatch.entitlements;
-				CURRENT_PROJECT_VERSION = 68;
+				CURRENT_PROJECT_VERSION = 78;
 				DEVELOPMENT_TEAM = TBQ83P5XKH;
 				INFOPLIST_FILE = DHBWPlannerWatch/Info.plist;
-				MARKETING_VERSION = 1.6.0;
+				MARKETING_VERSION = 1.6.3;
 				PRODUCT_BUNDLE_IDENTIFIER = de.dhbw.raplaplan.watchkitapp;
 				PRODUCT_NAME = DHBWPlannerWatch;
 				SDKROOT = watchos;

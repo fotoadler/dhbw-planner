@@ -44,6 +44,13 @@ function normalize(text: string): string {
 }
 
 const EXAM_KEYWORD = /klausur|pruefung|testat|\bexam(en)?\b/;
+const EXAM_FORMATS = [
+  /\bantwort[\s-]*wahl[\s-]*verfahren\b/,
+  /\babgabe\s+(?:des\s+)?programmentwurf(?:s|es)?\b/,
+  /\bpraesentation(?:en)?\s+(?:der\s+)?(?:projektarbeit|pa\s*[12]|pa\s*i{1,2})\b/,
+  /\bpa[\s-]*[12][\s-]*praesentation\b/,
+  /\b(?:written|oral)\s+examination\b/,
+];
 
 const NOT_AN_EXAM = new RegExp(
   [
@@ -58,6 +65,7 @@ const NOT_AN_EXAM = new RegExp(
     'nachbereit',
     'fragestunde', // Fragestunde zur Klausur IuF (31)
     'tutorium', // Freiwilliges Tutorium zur Nachholklausur M6 (193)
+    'probelauf|testlauf|probepraesentation|generalprobe',
     'klausurtechnik|klausurtraining', // Schlüsselqualifikation 1 Klausurtechnik
     'exam prep|mock exam|exam review', // englische Entsprechungen
 
@@ -111,7 +119,7 @@ const ONLINE_KEYWORD = /\bonline\b/;
 /** Ist der Termin eine tatsächlich zu schreibende Prüfung? */
 export function isExamTitle(title: string): boolean {
   const text = normalize(title);
-  return EXAM_KEYWORD.test(text) && !NOT_AN_EXAM.test(text);
+  return (EXAM_KEYWORD.test(text) || EXAM_FORMATS.some(pattern => pattern.test(text))) && !NOT_AN_EXAM.test(text);
 }
 
 export function isHolidayTitle(title: string): boolean {
@@ -120,4 +128,15 @@ export function isHolidayTitle(title: string): boolean {
 
 export function isOnlineTitle(title: string): boolean {
   return ONLINE_KEYWORD.test(normalize(title));
+}
+
+const DEADLINE_KEYWORD = /\b(?:deadlines?|abgabefrist|abgabeschluss|abgabetermin|einreichungsfrist|einreichungsschluss|einsendeschluss|anmeldeschluss)\b/;
+const SUBMISSION_KEYWORD = /\b(?:abgabe|einreichung|up[\s-]*load|hand[\s-]*in)\b/;
+const SUBMISSION_SESSION = /\b(?:vorlesung|workshop|besprechung|vorbereitung|einweisung|sprechstunde)\b/;
+
+/** Abgaben stehen im Titel. Die Dauer allein verrät keine Frist. */
+export function isDeadlineTitle(title: string, shortOrAllDay: boolean): boolean {
+  const text = normalize(title);
+  return !SUBMISSION_SESSION.test(text)
+    && (DEADLINE_KEYWORD.test(text) || (shortOrAllDay && SUBMISSION_KEYWORD.test(text)));
 }

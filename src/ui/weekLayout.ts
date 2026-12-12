@@ -1,4 +1,4 @@
-import { berlinDayKey, berlinParts, isDeadlineOrAllDay, parseYmdKey, mondayOfYmd, ymdKey } from '../lib/berlinTime';
+import { berlinDayKey, berlinParts, isAllDayEntry, isMidnightNotice, parseYmdKey } from '../lib/berlinTime';
 import type { ScheduleEntry } from '../types';
 
 export const WEEK_FIRST_HOUR = 8;
@@ -10,10 +10,8 @@ export function isWeekendDay(day: string): boolean {
   return weekday === 0 || weekday === 6;
 }
 
-/** Empty weekends appear only in the week containing today's weekend. */
-export function isCurrentWeekendWeek(day: string, today: string): boolean {
-  return isWeekendDay(today)
-    && ymdKey(mondayOfYmd(parseYmdKey(day))) === ymdKey(mondayOfYmd(parseYmdKey(today)));
+export function isPlanDay(day: string, today: string, scheduledDays?: ReadonlySet<string>): boolean {
+  return !isWeekendDay(day) || day === today || Boolean(scheduledDays?.has(day));
 }
 
 export function wallMinutes(date: Date): number {
@@ -23,7 +21,7 @@ export function wallMinutes(date: Date): number {
 
 /** Midnight notices and all-day events belong above, rather than inside, the hourly grid. */
 export function isUntimedEntry(entry: ScheduleEntry): boolean {
-  return isDeadlineOrAllDay(entry) && wallMinutes(entry.start) === 0;
+  return isAllDayEntry(entry) || isMidnightNotice(entry);
 }
 
 export function entryMinuteRange(entry: ScheduleEntry): { start: number; end: number } {

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { CalendarSync, type CalendarEvent } from '@dhbw/capacitor-calendar-sync';
-import { addDaysYmd, berlinParts, berlinToUtc, isDeadlineOrAllDay } from '../lib/berlinTime';
+import { addDaysYmd, berlinParts, berlinToUtc, isAllDayEntry } from '../lib/berlinTime';
 import type { AppSettings } from '../store/preferences';
 import type { ScheduleEntry } from '../types';
 
@@ -23,7 +23,7 @@ export function calendarSyncRange(now: Date, entries: ScheduleEntry[] = []) {
 export async function calendarEvent(entry: ScheduleEntry): Promise<CalendarEvent> {
   const startParts = berlinParts(entry.start);
   const endParts = berlinParts(entry.end);
-  const allDay = isDeadlineOrAllDay(entry) && entry.end.getTime() > entry.start.getTime() && startParts.hh === 0 && startParts.mm === 0;
+  const allDay = isAllDayEntry(entry);
   // Provider all-day events use UTC calendar dates. EventKit receives the same
   // date-only representation; native code restores Berlin midnight on iOS.
   const start = allDay ? Date.UTC(startParts.y, startParts.m - 1, startParts.d) : entry.start.getTime();

@@ -1,4 +1,5 @@
 import { CAMPUS_NAMES } from '../../functions/src/model';
+import { ChannelPhase } from './ChannelPhase';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { EmailVerificationCode } from './EmailVerificationCode';
 import { feedEmailCodeEnabled } from './config';
@@ -43,7 +44,7 @@ export function FeedApplicationStatus({ account, formal = false, openCoursesOnly
       </>}
     </>}
     {pending.map(application => <div key={application.id}>
-      <h3>{application.name}</h3>
+      <h3>{application.name}<ChannelPhase phase={application.phase} /></h3>
       <p>{application.status === 'pending' ? 'Kanalantrag in Prüfung' : application.comment || 'Kanalantrag abgelehnt'}</p>
     </div>)}
     {course && courseVisible && <section className="feed-course-summary">

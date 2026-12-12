@@ -7,11 +7,12 @@ import { FEEDBACK_EMAIL } from '../lib/projectLinks';
 interface Props {
   site: string;
   nativeNavigation?: boolean;
+  dark?: boolean;
   active: boolean;
   prepare: boolean;
 }
 
-export function MailView({ site, nativeNavigation = false, active, prepare }: Props) {
+export function MailView({ site, nativeNavigation = false, dark = false, active, prepare }: Props) {
   const siteConfig = siteConfigurationFor(site);
   const provider = mailProviderForSite(site);
   const feedbackHref = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(
@@ -46,7 +47,7 @@ export function MailView({ site, nativeNavigation = false, active, prepare }: Pr
         return;
       }
       try {
-        await openEmbeddedMail(webmailUrls[index], nativeNavigation);
+        await openEmbeddedMail(webmailUrls[index], nativeNavigation, dark);
       } catch {
         await openFirstAvailable(index + 1);
       }
@@ -58,7 +59,7 @@ export function MailView({ site, nativeNavigation = false, active, prepare }: Pr
       cancelled = true;
       void closeEmbeddedMail();
     };
-  }, [requested, nativeMailView, nativeNavigation, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
+  }, [requested, nativeMailView, nativeNavigation, dark, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
 
   if (!provider) {
     return (

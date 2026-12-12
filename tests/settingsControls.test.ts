@@ -1,9 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../src/store/preferences';
-import { mensaOptions, mensaValue, settingsPatch } from '../src/ui/settingsControls';
+import { addCourseProfile, settingsForProfile, withCourseProfiles } from '../src/store/courseProfiles';
+import { courseProfileOptions, mensaOptions, mensaValue, settingsPatch } from '../src/ui/settingsControls';
 import { settingsPresentation } from '../src/ui/useNativePlannerUI';
 
 describe('Gemeinsame Einstellungen für iOS und die Webansicht', () => {
+  it('bietet auf allen Plattformen dieselben drei Schriftgrößen an', () => {
+    const model = settingsPresentation(DEFAULT_SETTINGS, null);
+    expect(model.textSize).toBe('standard');
+    expect(model.textSizeOptions.map(option => option.value)).toEqual(['standard', 'large', 'extra-large']);
+    expect(settingsPatch(DEFAULT_SETTINGS, 'textSize', 'extra-large')).toEqual({ textSize: 'extra-large' });
+    expect(settingsPatch(DEFAULT_SETTINGS, 'textSize', 2)).toBeNull();
+  });
+
+  it('zeigt dieselben gespeicherten Kursprofile bei Ansicht eines zweiten Kurses', () => {
+    const primary = withCourseProfiles({
+      ...DEFAULT_SETTINGS,
+      scheduleSource: 'dhbw-api',
+      apiSelection: { site: 'RV', course: 'RV-WMKM24B', degree: 'WMKM' },
+    });
+    const settings = addCourseProfile(primary, {
+      ...primary,
+      apiSelection: { site: 'RV', course: 'RV-WMKM24A', degree: 'WMKM' },
+    });
+    const second = settings.courseProfiles![1];
+    const displayedSettings = settingsForProfile(settings, second);
+    const options = courseProfileOptions(settings);
+    expect(options).toEqual([
+      { id: 'primary', label: 'RV-WMKM24B', primary: true, selected: false },
+      { id: second.id, label: 'RV-WMKM24A', primary: false, selected: true },
+    ]);
+    expect(settingsPresentation(displayedSettings, null).profiles).toEqual(options);
+  });
+
   it('behält die automatische, manuelle und ältere Mensa-Auswahl bei', () => {
     const settings = {
       ...DEFAULT_SETTINGS,

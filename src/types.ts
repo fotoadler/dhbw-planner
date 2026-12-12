@@ -1,7 +1,7 @@
 import { isExamTitle, isOnlineTitle } from './schedule/entryType';
 
 /** Veranstaltungstyp — sinngemäß aus der alten App übernommen. */
-export type EntryType = 'lecture' | 'exam' | 'online' | 'holiday' | 'campus' | 'unknown';
+export type EntryType = 'lecture' | 'exam' | 'online' | 'cancelled' | 'holiday' | 'campus' | 'unknown';
 
 /** Ein geparster Rapla-Termin. `start`/`end` sind UTC-Instants (Wandzeit Europe/Berlin). */
 export interface ScheduleEntry {

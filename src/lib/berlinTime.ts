@@ -6,6 +6,8 @@
  * um Wandzeiten nach UTC-Instants (und zurück) zu konvertieren.
  */
 
+import { isDeadlineTitle } from '../schedule/entryType';
+
 export const TZ = 'Europe/Berlin';
 
 export interface Ymd {
@@ -179,37 +181,41 @@ export function formatWeekRange(monday: Ymd): string {
     : `${dayMonthFmt.format(start)} – ${dayMonthFmt.format(end)}`;
 }
 
-/** Bestimmt, ob ein Termin ein Punkt-in-Zeit-Hinweis oder Ganztags-Eintrag ist. */
-export function isDeadlineOrAllDay(entry: { start: Date; end: Date; title?: string; type?: string }): boolean {
-  if (entry.type === 'campus') return false;
-  const durationMs = entry.end.getTime() - entry.start.getTime();
-  if (durationMs <= 0) return true; // Punkt-in-Zeit (0 Minuten)
+interface EntryTime {
+  start: Date;
+  end: Date;
+  title?: string;
+  type?: string;
+}
 
-  const durationMinutes = durationMs / 60_000;
-  const pStart = berlinParts(entry.start);
-  const pEnd = berlinParts(entry.end);
+const SHORT_ENTRY_MS = 30 * 60_000;
 
-  // Termin startet um Punkt 00:00 Uhr
-  if (pStart.hh === 0 && pStart.mm === 0) {
-    // Kurzer 00:00-Hinweis (<= 30 Min) ODER Ganztags-Termin (>= 23 Std. oder endet 23:59/00:00)
-    if (durationMinutes <= 30 || durationMinutes >= 23 * 60) return true;
-    if (pEnd.hh === 0 && pEnd.mm === 0) return true;
-    if (pEnd.hh === 23 && pEnd.mm >= 58) return true;
-  }
+function isMidnight(parts: WallParts): boolean {
+  return parts.hh === 0 && parts.mm === 0 && parts.ss === 0;
+}
 
-  // Generischer Fallback für Abgaben/Deadlines beliebiger Uhrzeit mit <= 30 Min Dauer
-  if (durationMinutes <= 30 && /deadline|abgabe|einreichung|upload|up-load|hand-in|einsendeschluss/i.test(entry.title ?? '')) {
-    return true;
-  }
+/** Ganztägige Rapla-Einträge enden kurz vor oder an einer Berliner Mitternacht. */
+export function isAllDayEntry(entry: EntryTime): boolean {
+  if (entry.type === 'campus' || entry.end <= entry.start || !isMidnight(berlinParts(entry.start))) return false;
+  const end = berlinParts(entry.end);
+  return isMidnight(end) || (end.hh === 23 && end.mm >= 58);
+}
 
-  return false;
+/** Kurze Termine um Mitternacht werden in der Wochenansicht als Hinweise angezeigt. */
+export function isMidnightNotice(entry: EntryTime): boolean {
+  return entry.type !== 'campus' && entry.end.getTime() - entry.start.getTime() <= SHORT_ENTRY_MS
+    && isMidnight(berlinParts(entry.start));
+}
+
+export function isDeadlineEntry(entry: EntryTime): boolean {
+  if (!entry.title || (entry.type && !['lecture', 'online', 'unknown'].includes(entry.type))) return false;
+  return isDeadlineTitle(entry.title, entry.end.getTime() - entry.start.getTime() <= SHORT_ENTRY_MS || isAllDayEntry(entry));
 }
 
 /** Berechnet die effektive Endzeit (ms) für die Überlappungsprüfung im Raster. */
-export function effectiveEndMs(entry: { start: Date; end: Date; title?: string; type?: string }): number {
-  if (isDeadlineOrAllDay(entry) || entry.end.getTime() <= entry.start.getTime()) {
-    // 00:00 Deadlines werden im Zeitraster als 15 Min. Dauer gewertet, damit sie nicht den ganzen Tag blockieren
-    return entry.start.getTime() + 15 * 60_000;
-  }
+export function effectiveEndMs(entry: EntryTime): number {
+  const duration = entry.end.getTime() - entry.start.getTime();
+  if (duration <= 0 || isAllDayEntry(entry) || isMidnightNotice(entry)
+      || (duration <= SHORT_ENTRY_MS && isDeadlineEntry(entry))) return entry.start.getTime() + 15 * 60_000;
   return entry.end.getTime();
 }

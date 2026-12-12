@@ -1,4 +1,4 @@
-import type { AccountChannelRole, AccountDirectoryPage, ChannelLabel, ChannelRole, ChannelRoleChange, DirectoryAccount, ProfileReviewLog, Application, Attendee, CourseApplication, CourseProof, CourseReviewLog, FeedCourse, ProfileTeam, ProfileMember, CalendarRegistration, FeedPage, FeedPushPreferences, Photo, Post, Profile, PublicProfileDirectoryEntry, Viewer } from '../../functions/src/model';
+import type { ChannelArchive, PlatformChannel, PlatformCourses, PublishingMembersPage, AccountChannelRole, AccountDirectoryPage, ChannelLabel, ChannelRole, ChannelRoleChange, DirectoryAccount, ProfileReviewLog, Application, Attendee, CourseApplication, CourseProof, CourseReviewLog, FeedCourse, ProfileTeam, ProfileMember, CalendarRegistration, FeedPage, FeedPushPreferences, Photo, Post, Profile, PublicProfileDirectoryEntry, Viewer } from '../../functions/src/model';
 import type { ModerationPage } from '../../functions/src/model';
 import type { UsageCounts } from '../../functions/src/usageModel';
 import type { BlockedSubject, SafetyReport } from '../../functions/src/model';
@@ -18,6 +18,15 @@ interface Result {
   viewer: Viewer;
   adminAccounts: AccountDirectoryPage;
   adminAccountRoles: { account: DirectoryAccount; roles: AccountChannelRole[] };
+  adminPlatformChannels: PlatformChannel[];
+  adminPlatformCourses: PlatformCourses;
+  adminPublishingMembers: PublishingMembersPage;
+  adminSetPublishingRole: { changed: boolean; role: ChannelRole | null };
+  adminUpdateChannel: Profile;
+  adminArchiveChannel: ChannelArchive;
+  adminRestoreChannel: { ok: true };
+  adminRenameCourse: FeedCourse;
+  courseDisplayName: string | null;
   adminChannels: ChannelLabel[];
   publicProfileDirectory: PublicProfileDirectoryEntry[];
   adminSetChannelRole: { changed: boolean; role: ChannelRole | null };

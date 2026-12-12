@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { appointmentEntry, eventInput, eventInstant } from '../src/feed/presentation';
-import { berlinDayKey, effectiveEndMs, isDeadlineOrAllDay } from '../src/lib/berlinTime';
+import { berlinDayKey, effectiveEndMs, isAllDayEntry, isDeadlineEntry, isMidnightNotice } from '../src/lib/berlinTime';
 
 describe('Campus-Termine im Planner', () => {
   it('konvertiert Berliner Wandzeit auch während der Sommerzeit', () => {
@@ -15,7 +15,9 @@ describe('Campus-Termine im Planner', () => {
     const startsAt = eventInstant('2027-01-12', '00:15');
     const entry = appointmentEntry({ id: 'event', title: 'StuV-Treffen', profile: 'StuV', startsAt, endsAt: null, place: '' });
     expect(berlinDayKey(entry.start)).toBe('2027-01-12');
-    expect(isDeadlineOrAllDay(entry)).toBe(false);
+    expect(isAllDayEntry(entry)).toBe(false);
+    expect(isDeadlineEntry(entry)).toBe(false);
+    expect(isMidnightNotice(entry)).toBe(false);
     expect(effectiveEndMs(entry) - startsAt).toBe(15 * 60_000);
     expect(entry).toMatchObject({ feedPostId: 'event', start: new Date(startsAt), end: new Date(startsAt), type: 'campus' });
   });

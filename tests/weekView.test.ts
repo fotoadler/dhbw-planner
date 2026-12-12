@@ -5,7 +5,7 @@ import { WeekView, weekTitleLineCapacity } from '../src/ui/WeekView';
 import { WeekEventSheet } from '../src/ui/WeekEventSheet';
 import { entryMinuteRange, isUntimedEntry, timedGeometry, weekClusters } from '../src/ui/weekLayout';
 import type { ScheduleEntry } from '../src/types';
-import { effectiveEndMs, isDeadlineOrAllDay } from '../src/lib/berlinTime';
+import { effectiveEndMs, isAllDayEntry, isDeadlineEntry } from '../src/lib/berlinTime';
 
 describe('weekTitleLineCapacity', () => {
   it('uses every complete title line that fits into a regular event card', () => {
@@ -27,7 +27,8 @@ describe('weekTitleLineCapacity', () => {
       end: new Date('2026-08-31T23:59:59+02:00'),
       title: 'Deadline Online-Marketing',
     };
-    expect(isDeadlineOrAllDay(deadline)).toBe(true);
+    expect(isAllDayEntry(deadline)).toBe(true);
+    expect(isDeadlineEntry(deadline)).toBe(true);
     expect(effectiveEndMs(deadline)).toBe(new Date('2026-08-31T00:15:00+02:00').getTime());
 
     const regularLecture = {
@@ -35,7 +36,8 @@ describe('weekTitleLineCapacity', () => {
       end: new Date('2026-08-31T12:15:00+02:00'),
       title: 'Online Marketing',
     };
-    expect(isDeadlineOrAllDay(regularLecture)).toBe(false);
+    expect(isAllDayEntry(regularLecture)).toBe(false);
+    expect(isDeadlineEntry(regularLecture)).toBe(false);
     expect(effectiveEndMs(regularLecture)).toBe(regularLecture.end.getTime());
   });
 });

@@ -156,7 +156,7 @@ SPEC CHECKSUMS:
   DhbwCapacitorAppReview: b3896e4e6ba8817568a07127857ae016eec89b23
   DhbwCapacitorCalendarSync: 16d0759c39a2576ff7d5eb65c74fdafcea4aabed
   DhbwCapacitorCourseLiveActivity: 1e8360e163b9ab5c59e95d4c75111c3934c3d3e2
-  DhbwCapacitorEmbeddedMail: 76db687861342708c08840c943675e94a5601810
+  DhbwCapacitorEmbeddedMail: dc3ced49abae725b604c0c4ac6e3f20f51667036
   DhbwCapacitorSecureStorage: f0fdfb0914750fc61e410697dbe5074b212d3a88
   DhbwCapacitorWatchSync: 8a12b7986c5c4f2593884a4d7808e2930c499399
   FirebaseCore: efb3893e5b94f32b86e331e3bd6dadf18b66568e

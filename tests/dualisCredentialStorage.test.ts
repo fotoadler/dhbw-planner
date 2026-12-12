@@ -36,7 +36,9 @@ vi.mock('@dhbw/capacitor-secure-storage', () => ({
 }));
 
 vi.mock('../src/dualis/client', () => ({
-  DualisError: class DualisError extends Error {},
+  DualisError: class DualisError extends Error {
+    constructor(message: string, readonly reason: string) { super(message); }
+  },
   DualisClient: class DualisClient {
     setSite() {}
     login(credentials: { username: string; password: string }) {
@@ -52,16 +54,17 @@ vi.mock('../src/dualis/client', () => ({
   },
 }));
 
+import { DualisError } from '../src/dualis/client';
 import { isSecureStorageAvailable, saveStoredDualisCredentials } from '../src/store/dualis';
 import { CREDENTIALS_NOT_STORED_NOTICE, useDualis, type UseDualis } from '../src/ui/useDualis';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Rendert den Hook ohne Testbibliothek und gibt seinen jeweils aktuellen Wert zurück. */
-async function renderDualis(): Promise<() => UseDualis> {
+async function renderDualis(allowRestore = true): Promise<() => UseDualis> {
   let latest: UseDualis | null = null;
   const Probe = () => {
-    latest = useDualis('RV');
+    latest = useDualis('RV', undefined, allowRestore);
     return null;
   };
   const root = createRoot(document.createElement('div'));
@@ -81,6 +84,9 @@ describe('secure credential storage', () => {
     mocks.secureSet.mockClear();
     mocks.secureSet.mockImplementation(async () => {});
     mocks.login.mockClear();
+    mocks.secureGet.mockReset();
+    mocks.secureGet.mockResolvedValue({ value: null });
+    mocks.secureRemove.mockClear();
   });
 
   it('is only offered where a keystore exists', () => {
@@ -122,4 +128,59 @@ describe('secure credential storage', () => {
     expect(dualis().prefs.rememberCredentials).toBe(true);
     expect(mocks.secureSet).toHaveBeenCalledOnce();
   });
+
+  function savedLogin() {
+    mocks.prefs.set('dualis.prefs.v1', JSON.stringify({ rememberCredentials: true }));
+    mocks.secureGet.mockResolvedValue({ value: JSON.stringify({ username: 'student', password: 'example', site: 'RV' }) });
+  }
+
+  it('keeps the preference off when signing in without saving the password', async () => {
+    const dualis = await renderDualis();
+    await act(async () => dualis().login({ username: 'student', password: 'example' }, true, false));
+    expect(dualis().prefs.rememberCredentials).toBe(false);
+    expect(mocks.secureSet).not.toHaveBeenCalled();
+    expect(mocks.secureRemove).toHaveBeenCalledOnce();
+  });
+
+  it('waits for protected access before reading any saved password', async () => {
+    savedLogin();
+    await renderDualis(false);
+    expect(mocks.secureGet).not.toHaveBeenCalled();
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+
+  it('restores a saved session on a new mount', async () => {
+    savedLogin();
+    const dualis = await renderDualis();
+    expect(dualis().loginState).toBe('logged-in');
+    expect(mocks.login).toHaveBeenCalledWith({ username: 'student', password: 'example' });
+  });
+
+  it('repairs an old preference pointing to a missing entry', async () => {
+    mocks.prefs.set('dualis.prefs.v1', JSON.stringify({ rememberCredentials: true }));
+    const dualis = await renderDualis();
+    expect(dualis().prefs.rememberCredentials).toBe(false);
+    expect(dualis().error).toContain('keine Dualis-Zugangsdaten');
+    expect(mocks.login).not.toHaveBeenCalled();
+  });
+
+  it('retries a session failure without erasing the credential', async () => {
+    savedLogin();
+    mocks.login.mockRejectedValueOnce(new DualisError('Kein gültiger Redirect', 'login-failed'));
+    const dualis = await renderDualis();
+    expect(dualis().restoreState).toBe('retry');
+    expect(mocks.secureRemove).not.toHaveBeenCalled();
+    await act(async () => dualis().restore());
+    expect(dualis().loginState).toBe('logged-in');
+  });
+
+  it('clears a credential only on an explicit rejection', async () => {
+    savedLogin();
+    mocks.login.mockRejectedValueOnce(new DualisError('Ungültiges Passwort', 'invalid-credentials'));
+    const dualis = await renderDualis();
+    expect(dualis().prefs.rememberCredentials).toBe(false);
+    expect(dualis().restoreState).toBe('idle');
+    expect(mocks.secureRemove).toHaveBeenCalledOnce();
+  });
+
 });

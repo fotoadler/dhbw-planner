@@ -3,21 +3,25 @@ import { createPortal } from 'react-dom';
 import type { ScheduleEntry } from '../types';
 import { formatDayLong, parseYmdKey } from '../lib/berlinTime';
 import { timeLabel } from './CourseView';
-import { scheduleModuleKey } from '../schedule/modules';
-import { ENTRY_TYPE_LABEL } from './EntryCard';
+import { entryBadge } from './EntryCard';
+import { canMarkCalendarEvent } from '../schedule/eventMarks';
 
 interface Props {
   day: string;
   entries: ScheduleEntry[];
   onClose: () => void;
-  onOpenDay: (day: string) => void;
+  onOpenDay?: (day: string) => void;
+  onOpenModule?: (entry: ScheduleEntry) => void;
+  highlightOnline?: boolean;
   onOpenFeed?: (id: string) => void;
   scope?: 'selection' | 'day';
-  onToggleModule?: (moduleKey: string) => void;
-  hiddenModuleKeys?: Set<string>;
+  onEntryActions?: (entry: ScheduleEntry) => void;
 }
 
-export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, scope = 'selection', onToggleModule, hiddenModuleKeys }: Props) {
+export function WeekEventSheet({
+  day, entries, onClose, onOpenDay, onOpenModule, onOpenFeed, scope = 'selection',
+  onEntryActions, highlightOnline,
+}: Props) {
   const sortedEntries = [...entries].sort((a, b) => a.start.getTime() - b.start.getTime());
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -38,10 +42,10 @@ export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, s
         onCloseRef.current();
       }
       if (event.key !== 'Tab') return;
-      const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button');
-      if (!buttons?.length) return;
-      const first = buttons[0];
-      const last = buttons[buttons.length - 1];
+      const controls = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button');
+      if (!controls?.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -63,6 +67,7 @@ export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, s
       <section
         ref={dialogRef}
         className="weekdetails"
+        data-highlight-online={highlightOnline || undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby="weekdetails-title"
@@ -101,7 +106,7 @@ export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, s
           {entries.length === 0 && <p>An diesem Tag sind keine Termine.</p>}
           {sortedEntries.map((entry, index) => (
             <article key={index} className={`weekdetails__entry weekdetails__entry--${entry.type}`}>
-              <p className="weekdetails__time">{timeLabel(entry)}{ENTRY_TYPE_LABEL[entry.type] && ` · ${ENTRY_TYPE_LABEL[entry.type]}`}</p>
+              <p className="weekdetails__time">{[timeLabel(entry), entryBadge(entry)].filter(Boolean).join(' · ')}</p>
               <h3>{entry.title}</h3>
               {entry.rooms.length > 0 && <p>Raum: {entry.rooms.join(', ')}</p>}
               {entry.lecturers.length > 0 && <p>{entry.lecturers.join(', ')}</p>}
@@ -109,18 +114,24 @@ export function WeekEventSheet({ day, entries, onClose, onOpenDay, onOpenFeed, s
               {entry.extra && <p>{entry.extra}</p>}
               {entry.feedPostId && onOpenFeed && <button type="button" className="weekdetails__module-action"
                 onClick={() => onOpenFeed(entry.feedPostId!)}>Beitrag öffnen</button>}
-              {onToggleModule && entry.course?.trim() && entry.type !== 'holiday' && <button
-                type="button" className="weekdetails__module-action"
-                aria-label={`${hiddenModuleKeys?.has(scheduleModuleKey(entry)) ? 'Modul einblenden' : 'Modul ausblenden'}: ${entry.title}`}
-                onClick={() => { onClose(); onToggleModule(scheduleModuleKey(entry)); }}>
-                {hiddenModuleKeys?.has(scheduleModuleKey(entry)) ? 'Modul einblenden' : 'Modul ausblenden'}
-              </button>}
+              <div className="weekdetails__actions">
+                {onOpenModule && canMarkCalendarEvent(entry) && <button type="button" className="weekdetails__module-action"
+                  onClick={() => onOpenModule(entry)}>Alle Termine des Moduls</button>}
+                {onEntryActions && canMarkCalendarEvent(entry) && <button
+                  type="button" className="weekdetails__more"
+                  aria-label={`Weitere Aktionen: ${entry.title}`}
+                  onClick={() => { onClose(); onEntryActions(entry); }}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                    <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
+                  </svg>
+                </button>}
+              </div>
             </article>
           ))}
         </div>
-        <footer className="weekdetails__footer">
+        {onOpenDay && <footer className="weekdetails__footer">
           <button type="button" onClick={() => onOpenDay(day)}>→ Tagesansicht</button>
-        </footer>
+        </footer>}
       </section>
     </div>,
     document.body,

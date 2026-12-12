@@ -52,7 +52,8 @@ describe('embedded mail native layout', () => {
 describe('embedded mail on iOS', () => {
   it('uses the live safe area and keyboard for the web page viewport', () => {
     expect(iosEmbeddedMailPlugin).toContain('host.safeAreaLayoutGuide');
-    expect(iosEmbeddedMailPlugin).toContain('webView.topAnchor.constraint(equalTo: safe.topAnchor)');
+    expect(iosEmbeddedMailPlugin).toContain('navigationContainer.topAnchor.constraint(equalTo: safe.topAnchor)');
+    expect(iosEmbeddedMailPlugin).toContain('webView.topAnchor.constraint(equalTo: navigationContainer.bottomAnchor)');
     expect(iosEmbeddedMailPlugin).toContain('webView.bottomAnchor.constraint(equalTo: safe.bottomAnchor');
     expect(iosEmbeddedMailPlugin).toContain('lessThanOrEqualTo: host.keyboardLayoutGuide.topAnchor');
   });

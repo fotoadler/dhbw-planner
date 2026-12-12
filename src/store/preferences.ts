@@ -15,6 +15,7 @@ import type { DiningSnapshot } from '../mensa/model';
 import { isThemeMode, type ThemeMode } from '../lib/theme';
 import { withCourseProfiles, type CourseProfile } from './courseProfiles';
 import { canonicalCourseName } from '../dhbwApi/courseName';
+import type { EventMark, EventMarks } from '../schedule/eventMarks';
 
 const SETTINGS_KEY = 'settings.v4';
 const SETTINGS_FALLBACK_KEYS = ['settings.v3', 'settings.v2', 'settings.v1'];
@@ -22,6 +23,12 @@ const CACHE_KEY = 'cache.v2';
 const LEGACY_CACHE_KEY = 'cache.v1';
 const MENSA_CACHE_KEY = 'mensa.v2';
 const STORAGE_VERSION = 4;
+
+export function isPlannerTextSize(value: unknown): value is PlannerTextSize {
+  return value === 'standard' || value === 'large' || value === 'extra-large';
+}
+
+export type PlannerTextSize = 'standard' | 'large' | 'extra-large';
 
 export type ScheduleSource = 'rapla' | 'dhbw-api';
 
@@ -38,6 +45,8 @@ export interface ApiSelection {
 }
 
 export interface AppSettings {
+  eventMarks?: EventMarks;
+  highlightOnlineEvents?: boolean;
   courseProfiles?: CourseProfile[];
   primaryProfileId?: string;
   viewedProfileId?: string;
@@ -65,6 +74,7 @@ export interface AppSettings {
   calendarHourHeight: number;
   /** Darstellung: Systemvorgabe oder manuell hell/dunkel. */
   themeMode: ThemeMode;
+  textSize: PlannerTextSize;
   /** Ansicht, die beim Öffnen des Kalenders standardmäßig angezeigt wird. */
   defaultCalendarView: 'day' | 'week' | 'month';
   /** Opt-in: den eigenen Gerätekalender nach erfolgreichen Abrufen abgleichen. */
@@ -87,6 +97,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hiddenModules: [],
   calendarHourHeight: 64,
   themeMode: 'auto',
+  textSize: 'standard',
   defaultCalendarView: 'week',
   calendarSyncEnabled: false,
 };
@@ -216,7 +227,13 @@ function parseSettings(raw: unknown): AppSettings {
     mensaAuto: typeof data.mensaAuto === 'boolean' ? data.mensaAuto : DEFAULT_SETTINGS.mensaAuto,
     hiddenModules: parseHiddenModules(data.hiddenModules),
     calendarHourHeight,
+    eventMarks: isRecord(data.eventMarks) ? Object.fromEntries(
+      Object.entries(data.eventMarks).filter((pair): pair is [string, EventMark] =>
+        pair[1] === 'exam' || pair[1] === 'cancelled'),
+    ) : undefined,
+    highlightOnlineEvents: data.highlightOnlineEvents === true,
     themeMode: isThemeMode(data.themeMode) ? data.themeMode : DEFAULT_SETTINGS.themeMode,
+    textSize: isPlannerTextSize(data.textSize) ? data.textSize : DEFAULT_SETTINGS.textSize,
     defaultCalendarView: data.defaultCalendarView === 'day' || data.defaultCalendarView === 'week' || data.defaultCalendarView === 'month' ? data.defaultCalendarView : DEFAULT_SETTINGS.defaultCalendarView,
     calendarSyncEnabled: data.calendarSyncEnabled === true,
   };
@@ -258,7 +275,7 @@ export interface ScheduleCache {
 }
 
 function isEntryType(value: unknown): value is ScheduleEntry['type'] {
-  return value === 'lecture' || value === 'exam' || value === 'online' || value === 'holiday' || value === 'unknown';
+  return value === 'lecture' || value === 'exam' || value === 'online' || value === 'cancelled' || value === 'holiday' || value === 'unknown';
 }
 
 function isSerializedEntry(value: unknown): value is SerializedEntry {

@@ -1,7 +1,7 @@
 /** Kompakte Tagesleiste mit einer mitlaufenden Auswahlmarkierung. */
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { addDaysYmd, parseYmdKey, ymdKey } from '../lib/berlinTime';
-import { isCurrentWeekendWeek } from './weekLayout';
+import { isPlanDay } from './weekLayout';
 
 const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
@@ -27,7 +27,6 @@ export const WeekStrip = forwardRef<WeekStripMotion, Props>(function WeekStrip(
   const viewport = useRef<HTMLDivElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const inFlight = useRef(false);
   const drag = useRef<{ width: number; offset: number } | null>(null);
 
   const position = (key: string | undefined) => {
@@ -38,7 +37,7 @@ export const WeekStrip = forwardRef<WeekStripMotion, Props>(function WeekStrip(
     return { x: button.offsetLeft, width: button.offsetWidth, page: Number(row.dataset.position) };
   };
 
-  const draw = (offset: number, width: number, withTransition: boolean) => {
+  const draw = (offset: number, width: number) => {
     const pill = indicator.current;
     if (!pill || !track.current) return;
     const from = position(selected);
@@ -48,7 +47,6 @@ export const WeekStrip = forwardRef<WeekStripMotion, Props>(function WeekStrip(
     const shift = to && to.page !== from.page ? offset : 0;
     const dayX = to ? from.x + (to.x + to.page * width - from.x) * fraction + shift : from.x;
     const dayWidth = to ? from.width + (to.width - from.width) * fraction : from.width;
-    pill.dataset.animate = withTransition ? 'true' : 'false';
     pill.style.transform = `translateX(${dayX}px)`;
     pill.style.width = `${dayWidth}px`;
     track.current.style.transform = `translateX(${shift}px)`;
@@ -56,34 +54,31 @@ export const WeekStrip = forwardRef<WeekStripMotion, Props>(function WeekStrip(
 
   useImperativeHandle(ref, () => ({
     move(offset, width) {
-      inFlight.current = offset !== 0 || inFlight.current;
       drag.current = offset ? { offset, width } : null;
-      draw(offset, width, false);
-      if (!offset) inFlight.current = false;
+      draw(offset, width);
     },
   }));
 
-  const layout = useRef<(animate: boolean) => void>(() => {});
-  layout.current = animate => {
+  const layout = useRef<() => void>(() => {});
+  layout.current = () => {
     const root = viewport.current;
-    if (root) draw(drag.current?.offset ?? 0, root.clientWidth, animate && !inFlight.current);
+    if (root) draw(drag.current?.offset ?? 0, root.clientWidth);
   };
 
   useLayoutEffect(() => {
-    layout.current(false);
     const root = viewport.current;
     if (!root || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => layout.current(false));
+    const observer = new ResizeObserver(() => layout.current());
     observer.observe(root);
     return () => observer.disconnect();
   }, []);
 
   useLayoutEffect(() => {
-    // A completed swipe already put the marker under this date.
-    if (inFlight.current) { drag.current = null; layout.current(false); }
-    else layout.current(true);
+    // Swipes position the marker during the gesture; taps commit with the text.
+    drag.current = null;
+    layout.current();
   }, [selected, monday]);
-  useLayoutEffect(() => { layout.current(false); }, [scheduledDays, busyDays]);
+  useLayoutEffect(() => { layout.current(); }, [scheduledDays, busyDays, today]);
 
   const shiftWeek = (delta: number) => onWeekChange(ymdKey(addDaysYmd(parseYmdKey(monday), delta * 7)));
 
@@ -95,7 +90,7 @@ export const WeekStrip = forwardRef<WeekStripMotion, Props>(function WeekStrip(
           const date = addDaysYmd(parseYmdKey(monday), step * 7);
           const days = Array.from({ length: 7 }, (_, weekdayIndex) => ({
             key: ymdKey(addDaysYmd(date, weekdayIndex)), weekdayIndex,
-          })).filter(({ key, weekdayIndex }) => weekdayIndex < 5 || isCurrentWeekendWeek(key, today) || busyDays.has(key) || scheduledDays?.has(key) || key === selected);
+          })).filter(({ key }) => isPlanDay(key, today, scheduledDays) || busyDays.has(key) || key === selected);
           return <div className="weekstrip__row" key={ymdKey(date)} data-position={step}
             aria-hidden={step !== 0} style={{ '--strip-position': step } as CSSProperties}
             ref={node => { if (node) node.inert = step !== 0; }}>

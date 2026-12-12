@@ -2,14 +2,7 @@
 
 ## Aktueller Stand
 
-Version **1.5.6** ist im [App Store](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und bei [Google Play](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan) verfügbar. Stand 7. Dezember 2026.
-
-| Plattform | Version | Build | Mindestversion |
-| --- | --- | --- | --- |
-| iOS | 1.5.6 | 24 | iOS 15 |
-| Android | 1.5.6 | 24 | Android 7 / API 24 |
-
-Google Play führt zusätzlich das ältere Bundle 9 für API 23. Die App heißt in beiden Stores **DHBW Planner**. Die Bundle-ID und Android-Application-ID lauten `de.dhbw.raplaplan`.
+Die App heißt im [App Store](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und bei [Google Play](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan) **DHBW Planner**. Die Bundle-ID und Android-Application-ID lauten `de.dhbw.raplaplan`.
 
 Die Änderungen stehen im [Changelog](CHANGELOG.md). Informationen zu Käufen und Wiederherstellung stehen unter [Unterstützung](docs/SUPPORT.md).
 
@@ -19,8 +12,41 @@ Die Änderungen stehen im [Changelog](CHANGELOG.md). Informationen zu Käufen un
 | --- | --- | --- | --- |
 | iOS | 1.6.0 | 68 | iPhone-App mit Watch-App und Zifferblatt-Komplikation |
 | Android | 1.6.1 | 70 | Android App Bundle |
+| Android | 1.6.2 | 76 | Android App Bundle |
 
 Hinweise zur Watch-Einbettung und zum Abgleich stehen unter [Apple Watch](docs/WATCH_APPS.md).
+
+## Vorbereitung für 1.6.3
+
+| Plattform | Version | Build |
+| --- | --- | --- |
+| iOS | 1.6.3 | 78 |
+| Android | 1.6.3 | 78 |
+
+- Drei App-Schriftgrößen. Standard behält die bisherige Darstellung.
+- Zuverlässigere Anmeldung bei Dualis nach vorübergehenden Verbindungsfehlern.
+- Module und Wahlkurse lassen sich direkt beim jeweiligen Kurs bearbeiten.
+
+## Builds für 1.6.2
+
+| Plattform | Version | Build | Paket |
+| --- | --- | --- | --- |
+| iOS | 1.6.2 | 77 | Apple-Distribution-IPA mit Watch-App und Widgets |
+| Android | 1.6.2 | 77 | Android App Bundle mit Play-Uploadsignatur |
+
+Die App meldet die Installationsstatistik wie in den veröffentlichten Versionen automatisch im Hintergrund. Die Seite in den Einstellungen beschreibt die Auswertung.
+
+### Was ist neu?
+
+- Kurswechsel und ausgeblendete Module schneller erreichbar
+- Übersichtlicher Kalender mit stabilerer Monatsansicht und ausgeblendeten leeren Wochenenden
+- Termine per langem Druck als Prüfung oder ausgefallen markieren
+- Online-Termine farblich hervorheben
+- Ravensburger Mail-Tab mit Dark Mode und Direktzugriff auf Postfach, Kalender und Kontakte
+- Dualis mit optionaler Gerätesperre und zuverlässiger gespeicherten Zugangsdaten
+- Alle Kursprofile auch in den Einstellungen
+
+Für iOS kommt die native Navigation für Mein Feed und Entdecken hinzu.
 
 ## Frühere Builds
 
@@ -37,7 +63,7 @@ Quellstand von 1.5.5 ist `5e33d4b5`. Die [Store-Aufnahmen](app-store-screenshots
 
 ## Release vorbereiten
 
-1. `npm test` und `npm run build` ausführen, anschließend mit `npx cap sync` die nativen Projekte synchronisieren.
+1. Die Produktionskonfiguration für den Campus-Feed in `.env.production.local` und die nativen Firebase-Konfigurationen bereitstellen. Die benötigten Werte sind in [Campus-Feed](docs/CAMPUS_FEED.md) dokumentiert. Danach `npm test`, `npm run build:release` und `npx cap sync` ausführen.
 2. Versionsnummer in `package.json`, `package-lock.json` und beiden Plattformprojekten abgleichen. Je Store eine unbenutzte Buildnummer verwenden.
 3. Änderungen und Buildnummern in `CHANGELOG.md` und dieser Datei aktualisieren. Store-Aufnahmen bei sichtbaren UI-Änderungen erneuern; nur Beispieldaten verwenden.
 4. Native Funktionen auf beiden Plattformen prüfen. Für Käufe Store-Testkonten verwenden; insbesondere Erstkauf, Wiederholung, Abbruch, ausstehende Zahlung und Wiederherstellung berücksichtigen. Prüfumfang: [Android-Käufe](docs/ANDROID_IAP_QA.md), [Widgets](src/widgets/README.md).

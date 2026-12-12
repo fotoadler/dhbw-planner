@@ -39,6 +39,15 @@ export function settingsForProfile(settings: AppSettings, profile: CourseProfile
     raplaLink: profile.raplaLink, rapla: profile.rapla, hiddenModules: profile.hiddenModules };
 }
 
+export function saveCourseProfileModules(
+  settings: AppSettings, id: string, selection: Pick<AppSettings, 'apiSelection' | 'hiddenModules'>,
+): AppSettings {
+  const profiles = settings.courseProfiles;
+  if (!profiles?.some(profile => profile.id === id)) return settings;
+  const courseProfiles = profiles.map(profile => profile.id === id ? { ...profile, ...selection } : profile);
+  return { ...settings, courseProfiles, ...(id === settings.primaryProfileId ? selection : {}) };
+}
+
 export function addCourseProfile(settings: AppSettings, source: AppSettings): AppSettings {
   const current = withCourseProfiles(settings);
   const existing = current.courseProfiles?.find(p => profileSourceKey(p) === profileSourceKey(source));

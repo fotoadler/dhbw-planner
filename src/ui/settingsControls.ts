@@ -2,7 +2,15 @@ import { FEEDBACK_EMAIL, PRIVACY_POLICY_URL, PROJECT_REPOSITORY_URL } from '../l
 import { isThemeMode } from '../lib/theme';
 import { parseRaplaLink } from '../rapla/client';
 import { API_MENSA_OPTIONS, mensaLabel } from '../seezeit/types';
-import type { AppSettings } from '../store/preferences';
+import { isPlannerTextSize, type AppSettings, type PlannerTextSize } from '../store/preferences';
+
+export const TEXT_SIZE_OPTIONS = [
+  { value: 'standard', label: 'Standard' },
+  { value: 'large', label: 'Groß' },
+  { value: 'extra-large', label: 'Sehr groß' },
+] as const satisfies readonly { value: PlannerTextSize; label: string }[];
+
+export const TEXT_SIZE_SCALE: Record<PlannerTextSize, number> = { standard: 1, large: 1.15, 'extra-large': 1.3 };
 
 export const THEME_OPTIONS = [
   { value: 'auto', label: 'Automatisch' },
@@ -15,6 +23,17 @@ export const CALENDAR_VIEW_OPTIONS = [
   { value: 'week', label: 'Wochenansicht' },
   { value: 'month', label: 'Monatsansicht' },
 ] as const;
+
+export function courseProfileOptions(settings: AppSettings) {
+  return (settings.courseProfiles ?? []).map(profile => ({
+    id: profile.id,
+    label: profile.apiSelection?.course ?? profile.rapla?.file ?? 'Rapla',
+    primary: profile.id === settings.primaryProfileId,
+    selected: profile.id === (settings.viewedProfileId ?? settings.primaryProfileId),
+  }));
+}
+
+export type CourseProfileOption = ReturnType<typeof courseProfileOptions>[number];
 
 export function mensaOptions(settings: AppSettings) {
   return [
@@ -35,6 +54,8 @@ export function settingsPatch(settings: AppSettings, key: string, value: unknown
   switch (key) {
     case 'themeMode':
       return isThemeMode(value) ? { themeMode: value } : null;
+    case 'textSize':
+      return isPlannerTextSize(value) ? { textSize: value } : null;
     case 'defaultCalendarView':
       return value === 'day' || value === 'week' || value === 'month' ? { defaultCalendarView: value } : null;
     case 'mensa': {
@@ -45,6 +66,7 @@ export function settingsPatch(settings: AppSettings, key: string, value: unknown
       const choice = mensaOptions(settings).find((option) => option.value === value);
       return choice ? { mensaEnabled: true, mensaAuto: false, mensa: choice.value } : null;
     }
+    case 'highlightOnlineEvents':
     case 'morningEnabled':
     case 'liveEnabled':
     case 'reminderEnabled':

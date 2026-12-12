@@ -16,6 +16,7 @@ struct PlannerModulesModel: Decodable, Equatable {
         let total: Int
     }
 
+    let courseLabel: String?
     let groups: [Row]
     let categories: [Category]
     let common: [Row]
@@ -42,7 +43,7 @@ final class PlannerModulesStore: ObservableObject {
 
 struct PlannerModulesForm: View {
     @ObservedObject var store: PlannerModulesStore
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let textSize: String
     @State private var query = ""
     @State private var expandedCategories: Set<String> = []
     @State private var commonExpanded = false
@@ -52,6 +53,10 @@ struct PlannerModulesForm: View {
 
     var body: some View {
         Form {
+            if let courseLabel = model.courseLabel {
+                Text(courseLabel).font(.subheadline).foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+            }
             if model.showSearch {
                 Section {
                     HStack {
@@ -149,7 +154,7 @@ struct PlannerModulesForm: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.showActions {
                 Group {
-                    if dynamicTypeSize.isAccessibilitySize {
+                    if textSize == "extra-large" {
                         VStack(spacing: 8) { actionButtons }
                     } else {
                         HStack(spacing: 16) { actionButtons }
@@ -160,6 +165,7 @@ struct PlannerModulesForm: View {
                 .background(.regularMaterial)
             }
         }
+        .dynamicTypeSize(.plannerSize(textSize))
     }
 
     @ViewBuilder private var actionButtons: some View {

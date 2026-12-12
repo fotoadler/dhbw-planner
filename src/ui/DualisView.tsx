@@ -16,6 +16,14 @@ interface DualisViewProps {
 
 export function DualisView({ dualis, site, page }: DualisViewProps) {
   const siteConfig = siteConfigurationFor(site);
+  if (dualis.restoreState === 'loading') {
+    return <div className="dualis dualis--unlock">
+      <div className="dualis__restore-status" role="status">
+        <span className="setup__spinner" aria-hidden="true" />
+        <span>Anmeldung wird wiederhergestellt …</span>
+      </div>
+    </div>;
+  }
   if (dualis.loginState !== 'logged-in') {
     return (
       <DualisLogin
@@ -26,6 +34,7 @@ export function DualisView({ dualis, site, page }: DualisViewProps) {
         loading={dualis.loginState === 'logging-in' || dualis.loading}
         error={dualis.error}
         onLogin={dualis.login}
+        onRetry={dualis.restoreState === 'retry' ? dualis.restore : undefined}
       />
     );
   }
@@ -72,6 +81,7 @@ interface LoginProps {
   usernameDescription: string;
   loading: boolean;
   error: string | null;
+  onRetry?: () => Promise<void>;
   onLogin: (
     credentials: { username: string; password: string },
     rememberUsername: boolean,
@@ -87,6 +97,7 @@ function DualisLogin({
   loading,
   error,
   onLogin,
+  onRetry,
 }: LoginProps) {
   // Ohne Keystore beziehungsweise Keychain gibt es keinen sicheren Ablageort für
   // das Passwort — im Web wird das Angebot deshalb weggelassen.
@@ -165,7 +176,8 @@ function DualisLogin({
           </label>
         )}
 
-        {error && <p className="setup__error">{error}</p>}
+        {error && <p className="setup__error" role="status">{error}</p>}
+        {onRetry && <button type="button" className="sheet__textbtn" onClick={() => void onRetry()}>Erneut versuchen</button>}
 
         <button className="setup__button" disabled={loading || !username.trim() || !password} onClick={submit}>
           {loading ? 'Melde an …' : 'Anmelden'}

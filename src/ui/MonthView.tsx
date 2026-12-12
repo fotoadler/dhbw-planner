@@ -36,15 +36,15 @@ export function MonthView({ selectedDay, today, entriesByDay, onSelectDay, onShi
               <span className="monthview__number" aria-hidden="true">{parseYmdKey(day).d}</span>
               <span className="monthview__entries" aria-hidden="true">
                 {entries.slice(0, 2).map((entry, index) => (
-                  <span key={index} className={`monthview__entry${entry.type === 'exam' ? ' is-exam' : ''}`}>
+                  <span key={index} className={`monthview__entry${entry.type === 'exam' || entry.type === 'cancelled' || entry.type === 'online' ? ` is-${entry.type}` : ''}`}>
                     <span>{timeLabel(entry)}</span><span>{entry.title}</span>
                   </span>
                 ))}
                 {entries.length > 2 && <span className="monthview__more">+{entries.length - 2} weitere</span>}
               </span>
               {entries.length > 0 && <span className="monthview__compact" aria-hidden="true">
-                <span className="monthview__dots">{entries.slice(0, 3).map((entry, index) => <i key={index} className={entry.type === 'exam' ? 'is-exam' : ''} />)}</span>
-                <span>{entries.length} {entries.length === 1 ? 'Termin' : 'Termine'}</span>
+                <span className="monthview__dots">{entries.slice(0, 3).map((entry, index) => <i key={index} className={`is-${entry.type}`} />)}</span>
+                <span>{entries.length}<span className="monthview__count-label"> {entries.length === 1 ? 'Termin' : 'Termine'}</span></span>
               </span>}
             </button>
           );

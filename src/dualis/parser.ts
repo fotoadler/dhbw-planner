@@ -240,6 +240,11 @@ export function parseExams(html: string): DualisExam[] {
   return exams;
 }
 
+export function isInvalidDualisLogin(html: string): boolean {
+  const text = cleanText(html).replace(/\s+/g, ' ');
+  return /(?:Benutzername|Passwort|Kennwort|Zugangsdaten)[^.!?]{0,90}(?:falsch|ungültig|nicht korrekt)|(?:falsch(?:er|es|e)?|ungültig(?:er|es|e)?)\s+(?:Benutzername|Passwort|Kennwort|Zugangsdaten)|Invalid (?:user(?:name)?|password|credentials)|Incorrect (?:user(?:name)?|password)/iu.test(text);
+}
+
 export function isTimeoutOrAccessDenied(html: string): boolean {
   const text = cleanText(html).toLowerCase();
   const doc = parseHtml(html);

@@ -3,16 +3,25 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { DEFAULT_SETTINGS } from '../src/store/preferences';
+import { mapApiDiningResponse } from '../src/mensa/loadDining';
+import { diningProfileForSite } from '../src/mensa/sites';
 import { calendarPreviewWeeks } from '../src/ui/calendarPaging';
 import type { NativePlannerAction } from '../src/ui/useNativePlannerUI';
 import type { ScheduleModule } from '../src/schedule/modules';
 import type { ScheduleEntry } from '../src/types';
 
 const { ensureWeek, applySettings } = vi.hoisted(() => ({ ensureWeek: vi.fn(), applySettings: vi.fn() }));
+const feed = vi.hoisted(() => ({
+  enabled: false,
+  initialized: false,
+  registrations: [],
+  report: vi.fn(),
+}));
 const scheduleState = vi.hoisted(() => ({
   entries: [] as ScheduleEntry[], allEntries: undefined as ScheduleEntry[] | undefined,
   modules: [] as ScheduleModule[],
 }));
+const dining = vi.hoisted(() => ({ enabled: false }));
 const backHandler = vi.hoisted(() => ({ current: undefined as (() => boolean) | undefined }));
 const nativePlanner = vi.hoisted(() => ({
   render: vi.fn(async (_options: { model: string }) => {}),
@@ -27,11 +36,25 @@ vi.mock('@capacitor/core', async (importOriginal) => {
   };
 });
 vi.mock('../src/ui/useSchedule', () => ({ useSchedule: () => ({
-  settings: { ...DEFAULT_SETTINGS, rapla: { baseUrl: 'https://example.test', user: 'test', file: 'test' }, mensaEnabled: false },
+  settings: { ...DEFAULT_SETTINGS, rapla: { baseUrl: 'https://example.test', user: 'test', file: 'test' }, mensaEnabled: dining.enabled },
   entries: scheduleState.entries, allEntries: scheduleState.allEntries ?? scheduleState.entries, availableModules: scheduleState.modules, updatedAt: null, refreshing: false, offline: false, isReviewDemo: false,
   loadedWeeks: [], ensureWeek, applySettings, refresh: vi.fn(),
 }) }));
-vi.mock('../src/ui/useMensa', () => ({ useMensa: () => ({}) }));
+vi.mock('../src/ui/useMensa', () => ({ useMensa: () => {
+  const profile = diningProfileForSite('FN');
+  return { profile, snapshot: mapApiDiningResponse(profile, []), status: 'ready', error: null };
+} }));
+vi.mock('../src/feed/config', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/feed/config')>(),
+  get feedEnabled() { return feed.enabled; },
+}));
+vi.mock('../src/feed/useCampusFeed', () => ({
+  useCampusFeed: () => ({
+    initialized: feed.initialized, registrations: feed.registrations, identity: { uid: 'example-viewer' },
+    viewer: { follows: ['example-channel'] },
+  }),
+}));
+vi.mock('../src/feed/useUsageReporting', () => ({ usageAvailable: true, useUsageReporting: feed.report }));
 vi.mock('../src/ui/useDualis', () => ({ useDualis: () => ({
   loginState: 'logged-out', isReviewDemo: false,
   prefs: { username: '', rememberUsername: false, rememberCredentials: false },
@@ -46,6 +69,10 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-03-31T12:00:00Z'));
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
   ensureWeek.mockReset(); applySettings.mockReset();
+  feed.enabled = false;
+  dining.enabled = false;
+  feed.initialized = false;
+  feed.report.mockClear();
   scheduleState.entries = [];
   scheduleState.allEntries = undefined;
   scheduleState.modules = [];
@@ -62,19 +89,43 @@ const activeCalendar = '.swipe-viewport--calendar .swipe-pane[aria-hidden="false
 const activeStrip = '.weekstrip__row[data-position="0"]';
 function click(selector: string) { act(() => container.querySelector<HTMLButtonElement>(selector)!.click()); }
 
+it('behält die gewählte Mensa beim Wechsel des Kalendertags und der Ansicht', () => {
+  dining.enabled = true;
+  act(() => root.render(createElement(App)));
+  click('[aria-label="Kalenderansicht"] button:nth-of-type(1)');
+  click(`${activeCalendar} .mensa__tabs button:nth-of-type(2)`);
+  const selectedFacility = () => container.querySelector(`${activeCalendar} .mensa__tabs button[aria-pressed="true"]`)?.textContent;
+  expect(selectedFacility()).toBe('Zeppelin Universität');
+  click(`${activeStrip} [data-strip-day="2026-04-01"]`);
+  expect(selectedFacility()).toBe('Zeppelin Universität');
+  click('[aria-label="Kalenderansicht"] button:nth-of-type(2)');
+  click('[aria-label="Kalenderansicht"] button:nth-of-type(1)');
+  expect(selectedFacility()).toBe('Zeppelin Universität');
+});
+
+it('aktiviert die Meldungen ans Nutzungsdashboard, sobald der Campus-Feed bereit ist', async () => {
+  expect(feed.report).toHaveBeenLastCalledWith(false, null, 'example-viewer', ['example-channel']);
+  feed.enabled = true;
+  await act(async () => root.render(createElement(App)));
+  expect(feed.report).toHaveBeenLastCalledWith(false, null, 'example-viewer', ['example-channel']);
+  feed.initialized = true;
+  await act(async () => root.render(createElement(App)));
+  expect(feed.report).toHaveBeenLastCalledWith(true, null, 'example-viewer', ['example-channel']);
+});
+
 describe('Monatsnavigation in der App', () => {
-  it('aktualisiert beide Wochenendtage und den heutigen Tag auch in der Tagesleiste beim Wiederöffnen', () => {
+  it('hält das Wochenraster bei fünf Tagen und zeigt den aktuellen Tag in der Tagesleiste', () => {
     vi.setSystemTime(new Date('2026-04-03T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
-    expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(7);
-    expect(container.querySelector(`${activeCalendar} .weekview__dayhead.is-today`)?.textContent).toBe('Sa4.');
-    click('.segmented button:nth-of-type(1)');
-    expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(7);
+    expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(5);
+    expect(container.querySelector(`${activeCalendar} .weekview__dayhead.is-today`)).toBeNull();
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(1)');
+    expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(6);
     expect(container.querySelector(`${activeStrip} .weekstrip__day.is-today`)?.textContent).toBe('Sa4');
     vi.setSystemTime(new Date('2026-04-05T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
     expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(5);
-    click('.segmented button:nth-of-type(2)');
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(2)');
     expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(5);
   });
 
@@ -83,14 +134,14 @@ describe('Monatsnavigation in der App', () => {
     act(() => root.render(createElement(App)));
     expect(container.querySelectorAll(`${activeCalendar} .weekview__col`)).toHaveLength(6);
     expect(container.querySelector(`${activeCalendar} .weekview__event`)).toBeNull();
-    click('.segmented button:nth-of-type(1)');
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(1)');
     expect(container.querySelectorAll(`${activeStrip} .weekstrip__day`)).toHaveLength(6);
     expect(container.textContent).toContain('Sa4');
   });
   it('lädt die Wochen des aktuellen und der benachbarten Monate und springt über Heute zurück', async () => {
-    expect(container.querySelectorAll('.segmented button')).toHaveLength(3);
+    expect(container.querySelectorAll('[aria-label="Kalenderansicht"] button')).toHaveLength(3);
     ensureWeek.mockClear();
-    await act(async () => container.querySelector<HTMLButtonElement>('.segmented button:nth-of-type(3)')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Kalenderansicht"] button:nth-of-type(3)')!.click());
     expect(container.querySelector('.app__day')?.textContent).toBe('März 2026');
     expect(ensureWeek.mock.calls.map(([day]) => day)).toEqual(calendarPreviewWeeks('2026-03-31', 'month'));
     ensureWeek.mockClear();
@@ -104,17 +155,17 @@ describe('Monatsnavigation in der App', () => {
   });
 
   it('öffnet für einen leeren Nachbarmonatstag zuerst das Detailfenster und dann die Tagesansicht', () => {
-    click('.segmented button:nth-of-type(3)');
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(3)');
     click(`${activeCalendar} [data-day="2026-04-05"]`);
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
     expect(dialog.textContent).toContain('Termine des Tages');
     expect(dialog.textContent).toContain('An diesem Tag sind keine Termine.');
     expect(dialog.textContent).toContain('Sonntag, 5. April');
-    expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');
+    expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Monat');
     expect(container.querySelector('.app__day')?.textContent).toBe('März 2026');
     act(() => dialog.querySelector<HTMLButtonElement>('.weekdetails__footer button')!.click());
     expect(container.querySelector('.monthview')).toBeNull();
-    expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Tag');
+    expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Tag');
     expect(container.querySelector('.app__day')?.textContent).toBe('Sonntag');
     expect(container.querySelector('.app__subtitle')?.textContent).toBe('5. April');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -127,7 +178,7 @@ describe('Monatsnavigation in der App', () => {
     });
     scheduleState.entries = [entry('15:00', 'Nachmittag'), entry('00:00', 'Ganztägig'), entry('09:00', 'Vormittag')];
     act(() => root.render(createElement(App)));
-    click('.segmented button:nth-of-type(3)');
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(3)');
     click(`${activeCalendar} [data-day="2026-03-31"]`);
     const titles = () => [...document.querySelectorAll('.weekdetails__entry h3')].map((element) => element.textContent);
     expect(titles()).toEqual(['Ganztägig', 'Vormittag', 'Nachmittag']);
@@ -138,17 +189,17 @@ describe('Monatsnavigation in der App', () => {
     expect(titles()).toEqual(['Ganztägig', 'Früher Termin', 'Vormittag', 'Nachmittag']);
     act(() => document.querySelector<HTMLButtonElement>('.weekdetails__close')!.click());
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');
+    expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Monat');
   });
 
   it('schließt bei Zurück zuerst die Monatsdetails und behält die Monatsansicht', () => {
-    click('.segmented button:nth-of-type(3)');
+    click('[aria-label="Kalenderansicht"] button:nth-of-type(3)');
     click(`${activeCalendar} [data-day="2026-03-31"]`);
     act(() => { expect(backHandler.current!()).toBe(true); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');
+    expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Monat');
     act(() => { expect(backHandler.current!()).toBe(true); });
-    expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Tag');
+    expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Tag');
   });
 
   it('bietet die Monatsansicht als gespeicherte Standardansicht an', () => {
@@ -157,6 +208,16 @@ describe('Monatsnavigation in der App', () => {
     expect([...select.options].map((option) => option.value)).toEqual(['day', 'week', 'month']);
     act(() => { select.value = 'month'; select.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ defaultCalendarView: 'month' }));
+  });
+
+  it('kehrt aus den Web-Einstellungen zum geöffneten Dualis-Tab zurück', () => {
+    click('.tabbar button:last-child');
+    expect(container.querySelector('.app__day')?.textContent).toBe('Dualis');
+    click('[aria-label="Einstellungen"]');
+    expect(container.querySelector('.app__day')?.textContent).toBe('Einstellungen');
+    click('.app__backbtn[aria-label="Zurück"]');
+    expect(container.querySelector('.app__day')?.textContent).toBe('Dualis');
+    expect(container.querySelector('.tabbar .is-active')?.textContent).toBe('Dualis');
   });
 
   it.each(['ios', 'android'])('wechselt auf %s über die Tab-Leiste und speichert über den gemeinsamen App-Ablauf', async (platformName) => {
@@ -176,6 +237,9 @@ describe('Monatsnavigation in der App', () => {
       expect(snapshot().header.title).toBe('Dualis');
       await act(async () => send({ action: 'openSettings' }));
       expect(snapshot().settings).toMatchObject({ calendarView: 'week', morningEnabled: true });
+      expect(snapshot().tabs).toMatchObject({ selected: 'dualis', visible: false });
+      await act(async () => send({ action: 'tab', value: 'calendar' }));
+      expect(snapshot().settings).toBeTruthy();
       await act(async () => send({ action: 'morningEnabled', value: false }));
       expect(applySettings).toHaveBeenCalledWith(expect.objectContaining({ morningEnabled: false }));
       await act(async () => send({ action: 'defaultCalendarView', value: 'month' }));
@@ -266,8 +330,15 @@ describe('Monatsnavigation in der App', () => {
       }
       await act(async () => send({ action: 'closeSettings' }));
       expect(snapshot().settings).toBeNull();
+      expect(snapshot().tabs).toMatchObject({ selected: 'dualis', visible: true });
+      expect(snapshot().header.title).toBe('Dualis');
+      await act(async () => send({ action: 'openSettings' }));
+      await act(async () => expect(backHandler.current!()).toBe(true));
+      expect(snapshot().settings).toBeNull();
+      expect(snapshot().tabs.selected).toBe('dualis');
+      await act(async () => send({ action: 'tab', value: 'calendar' }));
       expect(snapshot().tabs.selected).toBe('calendar');
-      expect(container.querySelector('.segmented .is-active')?.textContent).toBe('Monat');
+      expect(container.querySelector('[aria-label="Kalenderansicht"] button[aria-pressed="true"]')?.textContent).toBe('Monat');
     } finally {
       HTMLElement.prototype.scrollIntoView = scrollIntoView;
       plugins.mockRestore();

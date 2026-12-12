@@ -1,21 +1,30 @@
 package de.dhbw.capacitor.securestorage;
 
+import android.app.Activity;
+import android.app.KeyguardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
+import android.os.CancellationSignal;
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -28,7 +37,6 @@ public class SecureStoragePlugin extends Plugin {
     private static final String KEY_ALIAS = "de.dhbw.raplaplan.secure-storage.v1";
     private static final String PREFS_NAME = "dhbw_secure_storage";
     private static final String IV_SEPARATOR = ".";
-    private static final int IV_LENGTH_BYTES = 12;
 
     @PluginMethod
     public void set(PluginCall call) {
@@ -65,9 +73,7 @@ public class SecureStoragePlugin extends Plugin {
             result.put("value", encrypted == null ? null : decrypt(encrypted));
             call.resolve(result);
         } catch (GeneralSecurityException error) {
-            preferences().edit().remove(key).apply();
-            result.put("value", null);
-            call.resolve(result);
+            call.reject("Unable to read secure value", "SECURE_VALUE_UNREADABLE", error);
         }
     }
 
@@ -83,16 +89,72 @@ public class SecureStoragePlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void authenticateDevice(PluginCall call) {
+        Activity activity = getActivity();
+        activity.runOnUiThread(() -> {
+            KeyguardManager keyguard = activity.getSystemService(KeyguardManager.class);
+            if (keyguard == null || !keyguard.isDeviceSecure()) {
+                call.reject("No secure device lock configured", "DEVICE_LOCK_UNAVAILABLE");
+                return;
+            }
+
+            String purpose = call.getString("purpose", "unlock");
+            String title = switch (purpose) {
+                case "enable" -> "Dualis schützen";
+                case "disable" -> "Dualis-Schutz deaktivieren";
+                default -> "Dualis entsperren";
+            };
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                BiometricPrompt prompt = new BiometricPrompt.Builder(activity)
+                    .setTitle(title)
+                    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build();
+                prompt.authenticate(new CancellationSignal(), activity.getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                            resolveAuthentication(call, true);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence error) {
+                            resolveAuthentication(call, false);
+                        }
+                    });
+                return;
+            }
+
+            Intent intent = keyguard.createConfirmDeviceCredentialIntent(title, "Bestätige deine Gerätesperre");
+            if (intent == null) {
+                call.reject("No secure device lock configured", "DEVICE_LOCK_UNAVAILABLE");
+                return;
+            }
+            startActivityForResult(call, intent, "deviceAuthenticationResult");
+        });
+    }
+
+    @ActivityCallback
+    private void deviceAuthenticationResult(PluginCall call, ActivityResult result) {
+        if (call != null) resolveAuthentication(call, result.getResultCode() == Activity.RESULT_OK);
+    }
+
+    private void resolveAuthentication(PluginCall call, boolean authenticated) {
+        JSObject result = new JSObject();
+        result.put("authenticated", authenticated);
+        call.resolve(result);
+    }
+
     private SharedPreferences preferences() {
         return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
     private String encrypt(String value) throws GeneralSecurityException {
-        byte[] iv = new byte[IV_LENGTH_BYTES];
-        new SecureRandom().nextBytes(iv);
-
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(128, iv));
+        // Android Keystore requires a provider-generated IV for randomized keys.
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+        byte[] iv = cipher.getIV();
         byte[] ciphertext = cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
 
         return Base64.encodeToString(iv, Base64.NO_WRAP)

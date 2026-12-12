@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { ScheduleEntry } from '../types';
-import { berlinDayKey, berlinParts, formatTime, isDeadlineOrAllDay } from '../lib/berlinTime';
-import { ENTRY_TYPE_LABEL } from './EntryCard';
+import { berlinDayKey, berlinParts } from '../lib/berlinTime';
+import { entryBadge, entryTimeParts } from './EntryCard';
 
 const SWIPE_BACK_THRESHOLD = 60;
 
@@ -24,12 +24,8 @@ function isPast(entry: ScheduleEntry, now: Date): boolean {
  * Sie ist immer vorhanden, während Dozent und Raum bei vielen Kursen fehlen.
  */
 export function timeLabel(entry: ScheduleEntry): string {
-  if (entry.start.getTime() === entry.end.getTime()) return formatTime(entry.start);
-  if (isDeadlineOrAllDay(entry)) {
-    const { hh, mm } = berlinParts(entry.start);
-    return hh === 0 && mm === 0 ? 'Ganztägig' : formatTime(entry.start);
-  }
-  return `${formatTime(entry.start)}–${formatTime(entry.end)}`;
+  const { start, end } = entryTimeParts(entry);
+  return [start, end].filter(Boolean).join('–');
 }
 
 /**
@@ -91,7 +87,7 @@ export function CourseView({ entries, today, onOpenDay, onBack }: Props) {
     items.map((entry, i) => {
       const dayKey = berlinDayKey(entry.start);
       const { weekday, day, isToday } = courseDateLabel(entry.start, today, currentYear);
-      const badge = isDeadlineOrAllDay(entry) ? 'Deadline' : ENTRY_TYPE_LABEL[entry.type];
+      const badge = entryBadge(entry);
       const meta = [entry.lecturers.join(', '), entry.rooms.join(', '), entry.extra]
         .filter((value): value is string => Boolean(value))
         .join(' · ');

@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import LocalAuthentication
 import Security
 
 @objc(SecureStoragePlugin)
@@ -9,10 +10,12 @@ public class SecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "get", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authenticateDevice", returnType: CAPPluginReturnPromise)
     ]
 
     private let service = "de.dhbw.raplaplan.secure-storage"
+    private var deviceAuthentication: LAContext?
 
     @objc func set(_ call: CAPPluginCall) {
         guard
@@ -91,6 +94,33 @@ public class SecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         call.resolve()
+    }
+
+    @objc func authenticateDevice(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.deviceAuthentication == nil else {
+                call.resolve(["authenticated": false])
+                return
+            }
+            let context = LAContext()
+            guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+                call.reject("No secure device lock configured", "DEVICE_LOCK_UNAVAILABLE")
+                return
+            }
+            self.deviceAuthentication = context
+            let reason: String
+            switch call.getString("purpose") {
+            case "enable": reason = "Dualis schützen"
+            case "disable": reason = "Dualis-Schutz deaktivieren"
+            default: reason = "Dualis entsperren"
+            }
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] authenticated, _ in
+                DispatchQueue.main.async {
+                    self?.deviceAuthentication = nil
+                    call.resolve(["authenticated": authenticated])
+                }
+            }
+        }
     }
 
     private func keyQuery(for key: String) -> [String: Any] {

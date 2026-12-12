@@ -59,7 +59,7 @@ function loggedOutState(): DualisState {
 
 function userMessage(error: unknown): string {
   if (error instanceof DualisError) {
-    if (error.reason === 'login-failed') return error.message;
+    if (error.reason === 'login-failed' || error.reason === 'invalid-credentials') return error.message;
     if (error.reason === 'missing-url') return 'Dualis hat eine erwartete Seite nicht geliefert.';
     if (error.reason === 'parse-failed') return 'Dualis sieht anders aus als erwartet. Die Daten konnten nicht gelesen werden.';
   }
@@ -73,14 +73,7 @@ function userMessage(error: unknown): string {
 export const CREDENTIALS_NOT_STORED_NOTICE =
   'Anmeldung erfolgreich. Deine Zugangsdaten konnten auf diesem Gerät nicht gespeichert werden — beim nächsten Start musst du dich erneut anmelden.';
 
-function storedLoginMessage(error: unknown): string {
-  if (error instanceof DualisError && error.reason === 'login-failed') {
-    return 'Die gespeicherte Dualis-Anmeldung ist nicht mehr gültig. Bitte erneut anmelden.';
-  }
-  return 'Die gespeicherte Dualis-Anmeldung konnte nicht wiederhergestellt werden. Bitte später erneut versuchen.';
-}
-
-export function useDualis(site?: string) {
+export function useDualis(site?: string, onManualLogin?: () => void, canRestore = true) {
   // Without a guided DHBW site (e.g. manual Rapla mode), never guess a
   // Ravensburg domain. The unknown-site profile requires the full address.
   const activeSite = normalizeSiteCode(site);
@@ -128,11 +121,20 @@ export function useDualis(site?: string) {
 
   const previousSiteRef = useRef(activeSite);
   const siteChangePromiseRef = useRef(Promise.resolve());
-  const restoreAttemptRef = useRef<string | null>(null);
+  const restoreAttempt = useRef<string>();
+  const siteGeneration = useRef(0);
+  const protectedAccess = useRef(canRestore);
+  protectedAccess.current = canRestore;
+  const restoring = useRef(false);
+  const [restoreState, setRestoreState] = useState<'idle' | 'loading' | 'retry'>('idle');
 
   useEffect(() => {
     if (demo || previousSiteRef.current === activeSite) return;
     previousSiteRef.current = activeSite;
+    siteGeneration.current += 1;
+    restoreAttempt.current = undefined;
+    restoring.current = false;
+    setRestoreState('idle');
     client.setSite(activeSite);
     setState((current) => ({ ...loggedOutState(), prefs: current.prefs }));
     const previous = siteChangePromiseRef.current;
@@ -158,67 +160,83 @@ export function useDualis(site?: string) {
     }
   }, [demo]);
 
-  useEffect(() => {
-    if (demo) return;
-    let cancelled = false;
-
-    const restore = async () => {
-      const prefs = await loadDualisPrefs();
-      if (cancelled) return;
-      setState((current) => ({ ...current, prefs }));
-
+  const restore = useCallback(async () => {
+    if (demo || !protectedAccess.current || restoring.current) return;
+    const generation = siteGeneration.current;
+    const currentSite = () => generation === siteGeneration.current;
+    restoring.current = true;
+    setRestoreState('loading');
+    let prefs: DualisPrefs | undefined;
+    try {
+      await siteChangePromiseRef.current;
+      const savedPrefs = await loadDualisPrefs();
+      prefs = savedPrefs;
+      if (!currentSite() || !protectedAccess.current) {
+        if (currentSite()) restoreAttempt.current = undefined;
+        return;
+      }
+      setState(current => ({ ...current, prefs: savedPrefs }));
       if (!prefs.rememberCredentials) return;
       const stored = await loadStoredDualisCredentials();
-      if (cancelled || !stored || stored.site !== activeSite) return;
-
-      const restoreKey = `${stored.site}:${stored.username}`;
-      if (restoreAttemptRef.current === restoreKey) return;
-      restoreAttemptRef.current = restoreKey;
-
-      await siteChangePromiseRef.current;
-      if (cancelled) return;
-
-      client.setSite(activeSite);
-      setState((current) => ({
-        ...current,
-        loginState: 'logging-in',
-        loading: true,
-        error: null,
-      }));
-
-      try {
-        await client.login({ username: stored.username, password: stored.password });
-        if (cancelled) {
-          await client.logout();
-          return;
-        }
-        startDocumentArchive(stored.username);
-        setState((current) => ({ ...current, loginState: 'logged-in', loading: false }));
-        await loadDashboard();
-      } catch (error) {
-        if (error instanceof DualisError && error.reason === 'login-failed') {
-          await clearStoredDualisCredentials();
-        }
-        if (!cancelled) {
-          setState((current) => ({
-            ...current,
-            loginState: 'failed',
-            loading: false,
-            error: storedLoginMessage(error),
-          }));
-        }
+      if (!currentSite() || !protectedAccess.current) {
+        if (currentSite()) restoreAttempt.current = undefined;
+        return;
       }
-    };
+      if (!stored) {
+        const corrected = { ...prefs, rememberCredentials: false };
+        await saveDualisPrefs(corrected);
+        if (currentSite()) setState(current => ({
+          ...current, prefs: corrected,
+          error: 'Auf diesem Gerät sind keine Dualis-Zugangsdaten gespeichert. Bitte melde dich erneut an.',
+        }));
+        return;
+      }
+      if (stored.site !== activeSite) {
+        setState(current => ({ ...current, prefs: { ...current.prefs, rememberCredentials: false } }));
+        return;
+      }
 
-    void restore();
-    return () => {
-      cancelled = true;
-    };
+      await client.login({ username: stored.username, password: stored.password });
+      if (!currentSite()) return;
+      startDocumentArchive(stored.username);
+      setState(current => ({ ...current, loginState: 'logged-in', loading: false, error: null }));
+      await loadDashboard();
+    } catch (error) {
+      if (!currentSite()) return;
+      if (prefs && error instanceof DualisError && error.reason === 'invalid-credentials') {
+        const corrected = { ...prefs, rememberCredentials: false };
+        await clearStoredDualisCredentials();
+        // A preferences write failure must still leave manual login available.
+        await saveDualisPrefs(corrected).catch(() => {});
+        if (currentSite()) setState(current => ({
+          ...current, prefs: corrected, loginState: 'failed',
+          error: 'Die gespeicherten Dualis-Zugangsdaten wurden abgelehnt. Bitte melde dich erneut an.',
+        }));
+      } else {
+        setRestoreState('retry');
+        setState(current => ({
+          ...current, loginState: 'failed',
+          error: 'Die gespeicherte Dualis-Anmeldung ist gerade nicht verfügbar.',
+        }));
+      }
+    } finally {
+      if (currentSite()) {
+        restoring.current = false;
+        setRestoreState(current => current === 'loading' ? 'idle' : current);
+      }
+    }
   }, [activeSite, client, demo, loadDashboard, startDocumentArchive]);
+
+  useEffect(() => {
+    if (!canRestore || demo || restoreAttempt.current === activeSite) return;
+    restoreAttempt.current = activeSite;
+    void restore();
+  }, [activeSite, canRestore, demo, restore, restoreState]);
 
   const login = useCallback(
     async (credentials: DualisCredentials, rememberUsername: boolean, rememberCredentials: boolean) => {
-      if (demo) return;
+      if (demo || restoring.current || !protectedAccess.current) return;
+      setRestoreState('idle');
       if (isReviewDemoCredentials(credentials)) {
         // Kein Netzwerkzugriff und keine Persistenz: Dies sind ausschließlich
         // statische Beispieldaten für die App Review.
@@ -232,13 +250,14 @@ export function useDualis(site?: string) {
       client.setSite(activeSite);
       try {
         await client.login(credentials);
-        const credentialsStored = rememberCredentials
-          ? await saveStoredDualisCredentials({ ...credentials, site: activeSite })
-          : (await clearStoredDualisCredentials(), true);
+        if (!rememberCredentials) await clearStoredDualisCredentials();
+        const credentialsStored = rememberCredentials &&
+          await saveStoredDualisCredentials({ ...credentials, site: activeSite });
         const prefs = { username: credentials.username, rememberUsername, rememberCredentials: credentialsStored };
         await saveDualisPrefs(prefs);
         startDocumentArchive(credentials.username);
         setState((current) => ({ ...current, loginState: 'logged-in', prefs }));
+        onManualLogin?.();
         await loadDashboard();
         if (rememberCredentials && !credentialsStored) {
           setState((current) => ({ ...current, notice: CREDENTIALS_NOT_STORED_NOTICE }));
@@ -252,7 +271,7 @@ export function useDualis(site?: string) {
         }));
       }
     },
-    [activeSite, changeDocumentArchive, client, demo, loadDashboard, startDocumentArchive],
+    [activeSite, changeDocumentArchive, client, demo, loadDashboard, onManualLogin, startDocumentArchive],
   );
 
   const logout = useCallback(async () => {
@@ -307,9 +326,9 @@ export function useDualis(site?: string) {
   return useMemo(
     () => ({
       ...state, isReviewDemo: reviewDemo, login, logout, refresh: loadDashboard, selectSemester,
-      loadModuleExams, documents,
+      loadModuleExams, documents, restoreState, restore,
     }),
-    [documents, loadDashboard, loadModuleExams, login, logout, reviewDemo, selectSemester, state],
+    [documents, loadDashboard, loadModuleExams, login, logout, restore, restoreState, reviewDemo, selectSemester, state],
   );
 }
 

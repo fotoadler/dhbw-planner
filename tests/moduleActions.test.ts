@@ -23,53 +23,55 @@ function pointer(target: Element, type: string, x = 20, y = 20) {
 }
 
 it('opens the day-card action only after release and consumes the following click', () => {
-  const onSelect = vi.fn(), onToggleModule = vi.fn();
-  act(() => root.render(createElement(EntryCard, { entry, onSelect, onToggleModule })));
+  const onSelect = vi.fn(), onEntryActions = vi.fn();
+  act(() => root.render(createElement(EntryCard, { entry, onSelect, onEntryActions })));
   const card = container.querySelector('button')!;
   pointer(card, 'pointerdown'); act(() => vi.advanceTimersByTime(460));
-  expect(onToggleModule).not.toHaveBeenCalled();
+  expect(onEntryActions).not.toHaveBeenCalled();
   expect(pointer(card, 'pointerup').defaultPrevented).toBe(true);
-  expect(onToggleModule).toHaveBeenCalledExactlyOnceWith(entry.title);
+  expect(onEntryActions).toHaveBeenCalledExactlyOnceWith(entry);
   act(() => card.click()); expect(onSelect).not.toHaveBeenCalled();
   pointer(card, 'pointerdown'); pointer(card, 'pointerup'); act(() => card.click());
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(entry);
 });
 
 it.each(['pointermove', 'pointercancel'])('cancels a held day card after %s', type => {
-  const onToggleModule = vi.fn();
-  act(() => root.render(createElement(EntryCard, { entry, onSelect: vi.fn(), onToggleModule })));
+  const onEntryActions = vi.fn();
+  act(() => root.render(createElement(EntryCard, { entry, onSelect: vi.fn(), onEntryActions })));
   const card = container.querySelector('button')!;
   pointer(card, 'pointerdown'); pointer(card, type, 40); act(() => vi.advanceTimersByTime(460)); pointer(card, 'pointerup');
-  expect(onToggleModule).not.toHaveBeenCalled();
+  expect(onEntryActions).not.toHaveBeenCalled();
 });
 
 it('cancels a pending press on unmount', () => {
-  const onToggleModule = vi.fn();
-  act(() => root.render(createElement(EntryCard, { entry, onSelect: vi.fn(), onToggleModule })));
+  const onEntryActions = vi.fn();
+  act(() => root.render(createElement(EntryCard, { entry, onSelect: vi.fn(), onEntryActions })));
   pointer(container.querySelector('button')!, 'pointerdown');
   act(() => root.render(null)); act(() => vi.advanceTimersByTime(460));
-  expect(onToggleModule).not.toHaveBeenCalled();
+  expect(onEntryActions).not.toHaveBeenCalled();
 });
 
 it('long-presses a specific parallel event without opening the cluster details', () => {
   const other = { ...entry, title: 'Parallelmodul' };
-  const onToggleModule = vi.fn(), onSelectEntries = vi.fn();
-  act(() => root.render(createElement(WeekView, { weekDays: ['2026-10-12'], today: '2026-10-12', entriesByDay: { '2026-10-12': [entry, other] }, onOpenDay: vi.fn(), onSwipeWeek: vi.fn(), onToggleModule, onSelectEntries })));
+  const onEntryActions = vi.fn(), onSelectEntries = vi.fn();
+  act(() => root.render(createElement(WeekView, { weekDays: ['2026-10-12'], today: '2026-10-12', entriesByDay: { '2026-10-12': [entry, other] }, onOpenDay: vi.fn(), onSwipeWeek: vi.fn(), onEntryActions, onSelectEntries })));
   const items = container.querySelectorAll('.weekview__parallel-item');
   pointer(items[1], 'pointerdown'); act(() => vi.advanceTimersByTime(460));
-  expect(onToggleModule).not.toHaveBeenCalled(); pointer(items[1], 'pointerup');
+  expect(onEntryActions).not.toHaveBeenCalled(); pointer(items[1], 'pointerup');
   act(() => container.querySelector<HTMLButtonElement>('.weekview__event--parallel-group')!.click());
-  expect(onToggleModule).toHaveBeenCalledExactlyOnceWith('Parallelmodul');
+  expect(onEntryActions).toHaveBeenCalledExactlyOnceWith(other);
   expect(onSelectEntries).not.toHaveBeenCalled();
 });
 
-it('offers a direct module action in overlap details and closes the sheet before confirmation', () => {
-  const onClose = vi.fn(), onToggleModule = vi.fn();
-  act(() => root.render(createElement(WeekEventSheet, { day: '2026-10-12', entries: [entry], onClose, onOpenDay: vi.fn(), onToggleModule })));
-  const action = document.querySelector<HTMLButtonElement>('.weekdetails__module-action')!;
-  expect(action.textContent).toBe('Modul ausblenden'); act(() => action.click());
-  expect(onClose).toHaveBeenCalledOnce(); expect(onToggleModule).toHaveBeenCalledExactlyOnceWith(entry.title);
-  expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(onToggleModule.mock.invocationCallOrder[0]);
+it('opens the shared actions from details after closing the sheet', () => {
+  const onClose = vi.fn(), onEntryActions = vi.fn();
+  act(() => root.render(createElement(WeekEventSheet, { day: '2026-10-12', entries: [entry], onClose, onOpenDay: vi.fn(), onEntryActions })));
+  const action = document.querySelector<HTMLButtonElement>('.weekdetails__more')!;
+  expect(action.getAttribute('aria-label')).toBe('Weitere Aktionen: ' + entry.title);
+  act(() => action.click());
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onEntryActions).toHaveBeenCalledExactlyOnceWith(entry);
+  expect(onClose.mock.invocationCallOrder[0]).toBeLessThan(onEntryActions.mock.invocationCallOrder[0]);
 });
 
 it('clears a previous text selection and prevents the native context menu in the confirmation', () => {
@@ -83,13 +85,13 @@ it('clears a previous text selection and prevents the native context menu in the
 });
 
 it('cancels a ready week-card press when a second finger begins a pinch', () => {
-  const onToggleModule = vi.fn(), onSelectEntries = vi.fn();
-  act(() => root.render(createElement(WeekView, { weekDays: ['2026-10-12'], today: '2026-10-12', entriesByDay: { '2026-10-12': [entry, { ...entry, title: 'Parallel' }] }, onOpenDay: vi.fn(), onSwipeWeek: vi.fn(), onToggleModule, onSelectEntries })));
+  const onEntryActions = vi.fn(), onSelectEntries = vi.fn();
+  act(() => root.render(createElement(WeekView, { weekDays: ['2026-10-12'], today: '2026-10-12', entriesByDay: { '2026-10-12': [entry, { ...entry, title: 'Parallel' }] }, onOpenDay: vi.fn(), onSwipeWeek: vi.fn(), onEntryActions, onSelectEntries })));
   const item = container.querySelector('.weekview__parallel-item')!;
   pointer(item, 'pointerdown'); act(() => vi.advanceTimersByTime(460));
   const pinch = new Event('touchstart', { bubbles: true, cancelable: true });
   Object.assign(pinch, { touches: [{ clientX: 20, clientY: 20 }, { clientX: 60, clientY: 20 }] });
   act(() => item.dispatchEvent(pinch)); pointer(item, 'pointerup');
   act(() => container.querySelector<HTMLButtonElement>('.weekview__event--parallel-group')!.click());
-  expect(onToggleModule).not.toHaveBeenCalled(); expect(onSelectEntries).not.toHaveBeenCalled();
+  expect(onEntryActions).not.toHaveBeenCalled(); expect(onSelectEntries).not.toHaveBeenCalled();
 });

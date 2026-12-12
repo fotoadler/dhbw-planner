@@ -72,6 +72,21 @@ function clearedUrls(): string[] {
 }
 
 describe('Dualis-Cookie-Transport unter Android', () => {
+  it('identifies an explicit rejection received from Dualis', async () => {
+    httpPost.mockResolvedValue({ status: 200, data: '<p>Benutzername oder Passwort ist falsch.</p>', headers: {} });
+
+    await expect(new DualisClient('RV').login(credentials)).rejects.toMatchObject({ reason: 'invalid-credentials' });
+  });
+
+  it('does not identify a temporary response or a generic login screen as bad credentials', async () => {
+    httpPost.mockResolvedValueOnce({ status: 503, data: '<p>Vorübergehend nicht erreichbar</p>', headers: {} });
+    httpPost.mockResolvedValueOnce({ status: 200, data: '<form>Bitte Benutzername und Passwort eingeben</form>', headers: {} });
+    const client = new DualisClient('RV');
+
+    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed' });
+    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed' });
+  });
+
   it('leert den nativen Cookie-Jar nach jeder Antwort', async () => {
     await new DualisClient('RV').login(credentials);
 

@@ -1,16 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { makePrimaryProfile, removeCourseProfile } from '../store/courseProfiles';
 import type { AppSettings } from '../store/preferences';
 
 interface Props {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
-  onAdd: () => void;
+  onOpenSettings: () => void;
   managing: boolean;
   onManage: (open: boolean) => void;
 }
 
-export function CourseProfiles({ settings, onChange, onAdd, managing, onManage }: Props) {
+export function CourseProfiles({ settings, onChange, onOpenSettings, managing, onManage }: Props) {
   const profiles = settings.courseProfiles ?? [];
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -58,21 +57,11 @@ export function CourseProfiles({ settings, onChange, onAdd, managing, onManage }
           <span className="course-profiles-popup__label">{shortCourse}{primary && <small>Hauptprofil</small>}</span>
           {selected && <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg>}
         </button>
-          <button type="button" className="course-profiles-popup__action" aria-label={primary ? `${course} ist Hauptprofil` : `${course} als Hauptprofil festlegen`}
-            title={primary ? 'Hauptprofil' : 'Als Hauptprofil festlegen'} aria-pressed={primary}
-            onClick={() => { if (!primary) onChange(makePrimaryProfile(settings, profile.id)); }}>
-            <svg viewBox="0 0 24 24" width="17" height="17" fill={primary ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L3 9.6l6.2-.9Z" /></svg>
-          </button>
-          <button type="button" className="course-profiles-popup__action" aria-label={`${course} löschen`} disabled={primary}
-            title={primary ? 'Zum Löschen zuerst ein anderes Hauptprofil festlegen' : 'Profil löschen'}
-            onClick={() => onChange(removeCourseProfile(settings, profile.id))}>
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></svg>
-          </button>
         </div>;
       })}
-      <button type="button" className="course-profiles-popup__add" onClick={() => { onManage(false); onAdd(); }}>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-        Profil erstellen
+      <button type="button" className="course-profiles-popup__add" onClick={() => { onManage(false); onOpenSettings(); }}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg>
+        Profile verwalten
       </button>
     </dialog>
   </>;

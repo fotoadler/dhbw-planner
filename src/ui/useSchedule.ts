@@ -133,7 +133,7 @@ function sameScheduleSource(a: AppSettings | null | undefined, b: AppSettings | 
 }
 
 function synchronizationSettingsKey(settings: AppSettings | null): string {
-  return JSON.stringify(settings && { ...settings, apiSelection: settings.apiSelection ? {...settings.apiSelection, optionsNoticeSeen: undefined, optionsNoticeKey: undefined, optionsConfiguredKey: undefined} : null, courseProfiles: undefined, primaryProfileId: undefined, viewedProfileId: undefined });
+  return JSON.stringify(settings && { ...settings, apiSelection: settings.apiSelection ? {...settings.apiSelection, optionsNoticeSeen: undefined, optionsNoticeKey: undefined, optionsConfiguredKey: undefined} : null, courseProfiles: undefined, primaryProfileId: undefined, viewedProfileId: undefined, eventMarks: undefined, highlightOnlineEvents: undefined });
 }
 
 export function useSchedule() {
@@ -350,8 +350,8 @@ export function useSchedule() {
         // Store-Aufnahmen bleiben datenseitig unverändert, dürfen aber den
         // Theme-Umschalter genauso wie die echte App demonstrieren.
         const current = settingsRef.current;
-        if (current && current.themeMode !== next.themeMode) {
-          const demoSettings = { ...current, themeMode: next.themeMode };
+        if (current && (current.themeMode !== next.themeMode || current.textSize !== next.textSize)) {
+          const demoSettings = { ...current, themeMode: next.themeMode, textSize: next.textSize };
           setSettings(demoSettings);
           settingsRef.current = demoSettings;
         }

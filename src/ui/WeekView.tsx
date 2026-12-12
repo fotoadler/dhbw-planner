@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { ScheduleEntry } from '../types';
-import { berlinDayKey, formatTime, parseYmdKey } from '../lib/berlinTime';
+import { berlinDayKey, formatDayLong, formatTime, parseYmdKey } from '../lib/berlinTime';
 import { weekNowMarker } from './weekNow';
-import { entryMinuteRange, isUntimedEntry, isCurrentWeekendWeek, timedGeometry, weekClusters, WEEK_FIRST_HOUR } from './weekLayout';
+import { entryMinuteRange, isUntimedEntry, timedGeometry, weekClusters, WEEK_FIRST_HOUR } from './weekLayout';
 import { useCurrentTime } from './useCurrentTime';
 import { timeLabel } from './CourseView';
 import { scheduleModuleKey } from '../schedule/modules';
+import { canMarkCalendarEvent } from '../schedule/eventMarks';
 import { useLongPress } from './gestures/useLongPress';
 
 const WEEKDAY_SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -20,7 +21,7 @@ interface Props {
   scheduledDays?: Set<string>;
   hourHeight?: number;
   hiddenModuleKeys?: Set<string>;
-  onToggleModule?: (moduleKey: string) => void;
+  onEntryActions?: (entry: ScheduleEntry) => void;
   onHourHeightChange?: (newHeight: number) => void;
   onOpenDay: (day: string) => void;
   onSelectEntries: (day: string, entries: ScheduleEntry[]) => void;
@@ -107,7 +108,7 @@ export function WeekView({
   scheduledDays,
   hourHeight = 64,
   hiddenModuleKeys,
-  onToggleModule,
+  onEntryActions,
   onHourHeightChange,
   onOpenDay,
   onSelectEntries,
@@ -122,13 +123,12 @@ export function WeekView({
   const clock = useCurrentTime(suppliedNow === undefined);
   const now = suppliedNow ?? clock;
   const currentDay = berlinDayKey(now);
-  const showWeekend = weekDays.length > 0 && isCurrentWeekendWeek(weekDays[0], currentDay);
   const highlightedDay = suppliedNow ? today : currentDay;
   const initialPinchDist = useRef<number | null>(null);
   const initialHourHeight = useRef<number>(hourPx);
   const pressedEntry = useRef<ScheduleEntry | null>(null);
-  const longPress = useLongPress(onToggleModule ? () => {
-    if (pressedEntry.current) onToggleModule(scheduleModuleKey(pressedEntry.current));
+  const longPress = useLongPress(onEntryActions ? () => {
+    if (pressedEntry.current) onEntryActions(pressedEntry.current);
   } : undefined);
   const suppressTap = useRef(false);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -154,11 +154,11 @@ export function WeekView({
     setPinchHourHeight(null);
   }, [hourHeight]);
 
-  // Both weekend days stay visible during the current week’s Saturday/Sunday. Scheduled days
-  // always stay visible, including notices and entries hidden by module filters.
+  // Keep weekend columns only when the schedule has a reason to show them.
   const days = weekDays
     .map((key, weekdayIndex) => ({ key, weekdayIndex }))
-    .filter(({ key, weekdayIndex }) => weekdayIndex < 5 || showWeekend || scheduledDays?.has(key) || (entriesByDay[key]?.length ?? 0) > 0);
+    .filter(({ key, weekdayIndex }) => weekdayIndex < 5 || scheduledDays?.has(key) || (entriesByDay[key]?.length ?? 0) > 0);
+  const todayOutsideGrid = weekDays.includes(highlightedDay) && !days.some(({ key }) => key === highlightedDay);
   const dayLayouts = days.map(({ key }) => {
     const entries = entriesByDay[key] ?? [];
     return {
@@ -182,9 +182,10 @@ export function WeekView({
   // auch wenn ein Termin genau auf einer vollen Stunde endet.
   const displayLastHour = Math.min(24, lastHour + 1);
   const hours = Array.from({ length: displayLastHour - firstHour }, (_, i) => firstHour + i);
-  const nowMarker = weekNowMarker(now, weekDays, hourPx, displayLastHour);
+  const nowMarker = weekNowMarker(now, days.map(({ key }) => key), hourPx, displayLastHour);
 
   const startLongPress = (entry: ScheduleEntry, event: React.PointerEvent<HTMLElement>) => {
+    if (!canMarkCalendarEvent(entry)) return;
     pressedEntry.current = entry;
     longPress.onPointerDown(event);
   };
@@ -234,6 +235,11 @@ export function WeekView({
   return (
     <div ref={viewRef} className="weekview" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
       onTouchCancel={() => { initialPinchDist.current = null; setPinchHourHeight(null); cancelLongPress(); suppressTap.current = true; }}>
+      {todayOutsideGrid && <div className="weekview__today-note">
+        <button type="button" onClick={() => onOpenDay(highlightedDay)}>
+          <strong>Heute</strong> · {formatDayLong(parseYmdKey(highlightedDay))}
+        </button>
+      </div>}
       <div className="weekview__header" style={{ gridTemplateColumns: gridColumns }}>
         <div className="weekview__gutter">
           <button
@@ -257,6 +263,7 @@ export function WeekView({
             <button
               key={day}
               className={`weekview__dayhead${day === highlightedDay ? ' is-today' : ''}`}
+              aria-current={day === highlightedDay ? 'date' : undefined}
               onClick={() => onOpenDay(day)}
             >
               <span className="weekview__wd">{WEEKDAY_SHORT[weekdayIndex]}</span>
@@ -273,7 +280,11 @@ export function WeekView({
             <div key={key} className="weekview__notice-day">
               {untimed.map((entry, index) => (
                 <button key={index} type="button" className={`weekview__notice weekview__notice--${entry.type}`}
-                  onClick={() => onSelectEntries(key, [entry])} aria-label={`${entry.title}, ${timeLabel(entry)}`}>
+                  onClick={() => { if (!consumeLongPressClick()) onSelectEntries(key, [entry]); }}
+                  onPointerDown={event => startLongPress(entry, event)} onPointerUp={finishLongPress}
+                  onPointerMove={moveLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress}
+                  onContextMenu={preventPressSelection}
+                  aria-label={`${entry.title}, ${timeLabel(entry)}`}>
                   {entry.title}
                 </button>
               ))}
@@ -327,12 +338,12 @@ export function WeekView({
                       </span>
                       <span className="weekview__parallel-items">
                         {cluster.entries.map((entry, index) => (
-                          <span key={index} className="weekview__parallel-item"
+                          <span key={index} className={`weekview__parallel-item is-${entry.type}`}
                             onPointerDown={(event) => startLongPress(entry, event)} onPointerUp={finishLongPress}
                             onPointerMove={moveLongPress} onPointerLeave={cancelLongPress} onPointerCancel={cancelLongPress}
                             onContextMenu={preventPressSelection}>
                             <span className="weekview__parallel-time">{timeLabel(entry)}</span>
-                            <span>{entry.title}</span>
+                            <span className={`weekview__parallel-title is-${entry.type}`}>{entry.title}</span>
                             {entry.rooms.length > 0 && <span className="weekview__emeta">{entry.rooms.join(', ')}</span>}
                           </span>
                         ))}

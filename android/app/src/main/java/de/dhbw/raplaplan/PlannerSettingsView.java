@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.text.InputType;
+import android.text.Layout;
+import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
@@ -16,6 +18,8 @@ import android.widget.Button;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.AppCompatImageButton;
+import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.AccessibilityDelegateCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
@@ -84,16 +88,36 @@ final class PlannerSettingsView extends NestedScrollView {
         int scroll = getScrollY();
         content.removeAllViews();
         LinearLayout schedule = group("Dein Stundenplan");
-        note(schedule, model.optString("course"), model.optString("source"), true);
+        JSONArray profiles = model.optJSONArray("profiles");
+        if (profiles == null || profiles.length() == 0) {
+            note(schedule, model.optString("course"), model.optString("source"), true);
+        } else {
+            for (int index = 0; index < profiles.length(); index++) {
+                JSONObject profile = profiles.optJSONObject(index);
+                if (profile == null) continue;
+                profileRow(schedule, profile);
+            }
+        }
         action(schedule, "Kurs hinzufügen", "", () -> send("addCourse", null));
         if (!model.isNull("raplaLink")) action(schedule, "Rapla-Link bearbeiten", "", this::editRapla);
-        action(schedule, "Module auswählen", "", () -> send("modules", null));
+        if (profiles == null || profiles.length() == 0) {
+            action(schedule, "Module auswählen", "", () -> send("modules", null));
+        }
         if (!model.isNull("updatedAt")) footer("Stundenplan aktualisiert: " + model.optString("updatedAt"));
 
         LinearLayout general = group("Allgemein");
         choice(general, "Design", "themeMode", "theme", "themeOptions");
+        choice(general, "Schriftgröße", "textSize", "textSize", "textSizeOptions");
         choice(general, "Kalenderstart", "defaultCalendarView", "calendarView", "calendarOptions");
+        toggle(general, "Online-Termine farblich markieren", "highlightOnlineEvents");
         choice(general, "Mensa-Speiseplan", "mensa", "mensa", "mensaOptions");
+        if (!model.isNull("dualisProtection")) {
+            boolean enabled = model.optBoolean("dualisProtection");
+            action(general, "Dualis mit Gerätesperre schützen", enabled ? "An" : "Aus",
+                () -> send("dualisProtection", !enabled));
+        }
+        String protectionMessage = model.optString("dualisProtectionMessage");
+        if (!protectionMessage.isEmpty()) footer(protectionMessage);
         if (model.optBoolean("usageAvailable")) action(general, "Nutzungsstatistik", "", () -> send("usageSettings", null));
 
         LinearLayout notifications = group("Mitteilungen");
@@ -153,6 +177,7 @@ final class PlannerSettingsView extends NestedScrollView {
         text.setText(label);
         text.setTextAppearance(appearance);
         text.setTextColor(color);
+        text.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         return text;
     }
 
@@ -163,20 +188,47 @@ final class PlannerSettingsView extends NestedScrollView {
     }
 
     private void note(LinearLayout group, String label, String value, boolean prominent) {
-        group.addView(row(label, value, prominent ? ink : secondary));
+        group.addView(row(label, value, prominent ? ink : secondary, false));
     }
 
-    private LinearLayout row(String label, String value, int textColor) {
-        LinearLayout row = new LinearLayout(getContext());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));
-        row.setPadding(dp(16), dp(10), dp(16), dp(10));
+    private LinearLayout row(String label, String value, int textColor, boolean profile) {
         MaterialTextView title = text(label, textColor, com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
+        MaterialTextView detail = value.isEmpty() ? null
+                : text(value, secondary, com.google.android.material.R.style.TextAppearance_Material3_BodySmall);
+        if (profile) {
+            // Course codes stay in one line. The button announces the full name.
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+        }
+        LinearLayout row = new LinearLayout(getContext()) {
+            @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+                if (detail != null) {
+                    float textWidth = Layout.getDesiredWidth(title.getText(), title.getPaint())
+                            + Layout.getDesiredWidth(detail.getText(), detail.getPaint());
+                    int available = MeasureSpec.getSize(widthMeasureSpec) - getPaddingStart() - getPaddingEnd();
+                    boolean stacked = profile || textWidth + dp(12) > available;
+                    int orientation = stacked ? VERTICAL : HORIZONTAL;
+                    if (getOrientation() != orientation) {
+                        setOrientation(orientation);
+                        title.setLayoutParams(stacked
+                                ? new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+                                : new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+                        LayoutParams detailLayout = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+                        if (stacked) detailLayout.topMargin = dp(3);
+                        else detailLayout.setMarginStart(dp(12));
+                        detail.setLayoutParams(detailLayout);
+                    }
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+            }
+        };
+        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        row.setMinimumHeight(dp(52));
+        row.setPadding(dp(16), dp(9), dp(profile ? 8 : 16), dp(9));
         row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (!value.isEmpty()) {
-            MaterialTextView detail = text(value, secondary, com.google.android.material.R.style.TextAppearance_Material3_BodyMedium);
-            detail.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f);
+        if (detail != null) {
+            LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             layout.setMarginStart(dp(12));
             row.addView(detail, layout);
         }
@@ -184,7 +236,11 @@ final class PlannerSettingsView extends NestedScrollView {
     }
 
     private View action(LinearLayout group, String label, String value, Runnable run) {
-        LinearLayout row = row(label, value, ink);
+        return action(group, label, value, false, run);
+    }
+
+    private View action(LinearLayout group, String label, String value, boolean profile, Runnable run) {
+        LinearLayout row = row(label, value, ink, profile);
         row.setContentDescription(value.isEmpty() ? label : label + ", " + value);
         row.setFocusable(true);
         ViewCompat.setAccessibilityDelegate(row, BUTTON_ROLE);
@@ -195,6 +251,50 @@ final class PlannerSettingsView extends NestedScrollView {
         row.setOnClickListener(ignored -> run.run());
         group.addView(row);
         return row;
+    }
+
+    private void profileRow(LinearLayout group, JSONObject profile) {
+        String label = profile.optString("label");
+        String id = profile.optString("id");
+        boolean primary = profile.optBoolean("primary");
+        boolean selected = profile.optBoolean("selected");
+        String detail = primary ? "Hauptprofil" : "";
+        if (selected) detail = primary ? "Hauptprofil · Ausgewählt" : "Ausgewählt";
+        LinearLayout controls = new LinearLayout(getContext());
+        controls.setGravity(Gravity.CENTER_VERTICAL);
+        View selection = action(controls, label, detail, true, () -> send("viewProfile", id));
+        selection.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        selection.setSelected(selected);
+        if (!primary) {
+            profileButton(controls, R.drawable.planner_star, label + " als Hauptprofil festlegen", () -> send("makePrimary", id));
+            profileButton(controls, R.drawable.planner_trash, "Profil " + label + " löschen", () ->
+                    new MaterialAlertDialogBuilder(getContext())
+                            .setTitle("Profil löschen?")
+                            .setMessage("„" + label + "“ aus deinen Kursprofilen entfernen?")
+                            .setNegativeButton("Abbrechen", null)
+                            .setPositiveButton("Löschen", (dialog, which) -> send("removeProfile", id))
+                            .show());
+        }
+        LinearLayout course = new LinearLayout(getContext());
+        course.setOrientation(LinearLayout.VERTICAL);
+        course.addView(controls);
+        View modules = action(course, "Module auswählen", "", () -> send("modules", id));
+        modules.setContentDescription("Module auswählen für " + label);
+        group.addView(course);
+    }
+
+    private void profileButton(LinearLayout row, int drawable, String label, Runnable action) {
+        AppCompatImageButton button = new AppCompatImageButton(getContext());
+        button.setContentDescription(label);
+        TooltipCompat.setTooltipText(button, label);
+        button.setImageResource(drawable);
+        button.setImageTintList(ColorStateList.valueOf(secondary));
+        android.util.TypedValue background = new android.util.TypedValue();
+        if (getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, background, true)) {
+            button.setBackgroundResource(background.resourceId);
+        }
+        button.setOnClickListener(ignored -> action.run());
+        row.addView(button, new LinearLayout.LayoutParams(dp(48), dp(48)));
     }
 
     private void choice(LinearLayout group, String label, String action, String key, String optionsKey) {

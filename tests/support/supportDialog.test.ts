@@ -14,7 +14,7 @@ const products = [1, 3, 5, 10].map(n => ({ identifier: `support_gold_${n}`, pric
 let root: Root, container: HTMLDivElement;
 let busy: boolean;
 let storePending = false;
-let onClose: ReturnType<typeof vi.fn>;
+let onClose: ReturnType<typeof vi.fn<() => void>>;
 const render = () => root.render(createElement(SupportDialog, {
   automatic: true, storePending, products, busy, onBusy: value => { busy = value; render(); },
   onProducts: () => {}, onClose, onSupported: async () => {},
@@ -23,7 +23,7 @@ const buy = () => container.querySelector<HTMLButtonElement>('[aria-label="Mit 3
 beforeEach(async () => {
   (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks(); mocks.load.mockResolvedValue(products); busy = false; storePending = false;
-  onClose = vi.fn();
+  onClose = vi.fn<() => void>();
   container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   await act(async () => { render(); });
 });

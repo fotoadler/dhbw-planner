@@ -1,6 +1,6 @@
 # Datenschutz
 
-DHBW Planner ist so gebaut, dass keine eigene Server-Infrastruktur nötig ist.
+Kalender, Mensa, Dualis und Mail greifen direkt auf ihre jeweiligen Datenquellen zu. Der Campus-Feed und das Webportal verwenden ein gemeinsames Firebase-Backend von Google. Bei Fragen zum Datenschutz wenden Sie sich an [dhbwapp@fotoadler.com](mailto:dhbwapp@fotoadler.com).
 
 ## Lokal gespeicherte Daten
 
@@ -9,6 +9,7 @@ Die App kann lokal speichern:
 - Rapla-Link und daraus abgeleitete Rapla-Konfiguration
 - ausgewählter DHBW-Standort, Studiengang und Kurskennung im geführten Modus
 - zuletzt geladene Stundenplantermine
+- vom angemeldeten Dualis-Konto abgerufene Dokumentenliste und PDFs im geschützten App-Speicher. Beim Abmelden oder Standortwechsel fordert die App die Löschung dieses lokalen Archivs an. Wer ein PDF über die Systemfunktionen teilt oder exportiert, verwaltet die Kopie selbst.
 - ETag und Metadaten des Stundenplan-Caches, damit unveränderte API-Antworten nicht vollständig neu verarbeitet werden
 - zuletzt geladener Mensa-Speiseplan und die gewählte Mensa
 - vom Nutzer ausgeblendete Vorlesungsmodule
@@ -42,20 +43,40 @@ Die installierte App ruft Daten ohne eigenes Zwischen-Backend ab:
 - `rapla.dhbw.de`: Stundenpläne über den eingegebenen Rapla-Link
 - `api.dhbw.app`: öffentlicher Standort-/Kurskatalog, geführte Stundenpläne und Mensa-Daten; die Bezeichnung „DHBW-API“ ist kein Nachweis einer offiziellen DHBW-Trägerschaft oder Freigabe
 - Mensa-Quellen wie `seezeit.com` und `www.stw.uni-heidelberg.de` für ergänzende Abrufe
-- `dualis.dhbw.de`: Anmeldung und Abruf von Modulnoten und Prüfungsleistungen
+- `dualis.dhbw.de`: Anmeldung und Abruf von Modulnoten, Prüfungsleistungen und Dokumenten
 - standortabhängige Webmail-Systeme einschließlich ihrer Login- und Weiterleitungsziele innerhalb der nativen Mail-WebView; im Browser öffnet Webmail in einem eigenen Tab
 
 Die Zielserver erhalten technisch notwendige Verbindungs- und Anfragedaten, beispielsweise IP-Adresse und angefragte Kurskennung. Dualis-Zugangsdaten werden zur Anmeldung an Dualis übertragen. Es gibt kein eigenes Backend zur Weiterleitung dieser Studien- oder Zugangsdaten. Im lokalen Entwicklungsbetrieb laufen API-Abrufe teilweise über den Vite-Entwicklungsproxy (`vite.config.ts`), einschließlich des Dualis-Logins.
 
 Die öffentliche DHBW-API kann bei einzelnen Terminen unvollständige Daten liefern, zum Beispiel ohne Dozentenname. Die App versucht solche Angaben aus der Terminbezeichnung oder aus dem lokalen Dozenten-Verzeichnis zu ergänzen. Das Verzeichnis wird nicht an einen eigenen Server übertragen.
 
-## Tracking
+### Campus-Feed und Webportal
 
-Der Anwendungscode enthält keine Tracking-, Analytics- oder Werbeaufrufe. Das Repository enthält jedoch ein natives Firebase-Cloud-Messaging-Plugin mit Firebase-Abhängigkeiten für Push-Nachrichten; der aktuelle `src`-Code ruft dessen Registrierung nicht auf. Eine Firebase-Konfiguration im ausgelieferten Build muss gesondert geprüft werden. Für die geladenen Webmail-Seiten und externe Links gelten zusätzlich die Regeln ihrer Anbieter.
+Für ein privates Konto verarbeitet Firebase Authentication die E-Mail-Adresse, die Konto-ID und die zur Anmeldung notwendigen Daten. Das Passwort wird bei der Anmeldung an Firebase übertragen. Bei Verwendung eines Passkeys speichert das Webportal die öffentliche Berechtigung und technische Angaben zum Schlüssel. Der private Schlüssel verbleibt im persönlichen Passkey-Anbieter. Auch Feed-Zugriffe ohne Registrierung nutzen eine technische, anonyme Firebase-Kennung.
+
+Beim Bestätigen per Einmalcode erhält Alfahosting als Versanddienst die Empfängeradresse und den Inhalt der Bestätigungs-E-Mail. Der Code gilt zehn Minuten. Der DHBW Planner speichert zur Prüfung nur einen kryptografischen Prüfwert und begrenzt Versand und Fehlversuche. Die Daten der Codeprüfung und Versandbegrenzung laufen automatisch ab.
+
+Im Feed verarbeiten wir je nach Nutzung Kanaldaten, veröffentlichte Beiträge, hochgeladene Bilder und Links, Abonnements, Likes, Mitteilungseinstellungen und Kursbezüge. Name und Inhalte freigeschalteter Kanäle sind öffentlich. Kursbeiträge sind für Feed-Nutzer mit passender Kursauswahl bestimmt. Die Kursauswahl dient der Filterung und bestätigt keine tatsächliche Kursmitgliedschaft.
+
+Anträge auf Kanäle, Mitwirkung und Kursrechte enthalten die zur Prüfung eingegebenen Daten. Optionale Nachweise für Kanäle und Kursrechte sind ausschließlich für die Plattformprüfung bestimmt. Nach Abschluss der Prüfung stößt das Backend die Löschung des Nachweises an. Für Veranstaltungen werden der eingegebene Name und gegebenenfalls E-Mail-Adresse oder Telefonnummer gespeichert. Diese personenbezogenen Angaben können berechtigte Veranstalter einsehen. Im Beitrag ist die Anzahl der Anmeldungen sichtbar.
+
+Blockierungen werden am persönlichen Feed-Konto gespeichert, damit sie auf mehreren Geräten gelten. Meldungen enthalten den ausgewählten Grund, eine freiwillige Beschreibung und den betroffenen Beitrag, Kanal oder das veröffentlichende Konto. Die Plattformverwaltung nutzt diese Angaben zur Bearbeitung und protokolliert ihre Entscheidungen. Vor der ersten Veröffentlichung wird die Annahme der Community-Regeln gespeichert.
+
+Sie können Ihr Feed-Konto in der App unter Feed → Konto → Konto löschen oder [direkt im Webportal](https://dhbw-planner.web.app/konto-loeschen) zur dauerhaften Löschung anmelden. Die Anmeldung wird zur Bestätigung des Eigentums am Konto benötigt. Die Löschung umfasst das private Profil, die Anträge, Abonnements, eigenen Beiträge, Passkeys und Push-Registrierungen. Kanäle ohne weitere Mitglieder werden entfernt. Gemeinsame Kanäle und die Beiträge anderer Personen bleiben für die Mitglieder erhalten. Entscheidungsprotokolle können zur Nachvollziehbarkeit von Freigaben und Moderation weiter gespeichert werden. Technisch getrennte pseudonyme Installationsberichte unterliegen ihrer eigenen Aufbewahrungsfrist.
+
+Firebase Cloud Messaging verwendet für Feed-Mitteilungen eine Installationskennung und ein Push-Token. Die Zustellung hängt von der Geräteeinstellung, der Kontoeinstellung und den jeweiligen Abos ab. Der Campus-Feed und das Webportal speichern Daten in Firebase Authentication, Cloud Firestore und Cloud Storage und verarbeiten Anfragen über Cloud Functions.
+
+### Nutzungsstatistik
+
+Die App meldet den gewählten DHBW-Standort, den Studiengang, den Kurs und die abonnierten Kanäle mit getrennten zufälligen Installationskennungen. Das Dashboard zählt Installationen mit einem Bericht innerhalb von 200 Tagen und blendet kleine Gruppen unter fünf Installationen aus. Einzelberichte können über ihre technischen Kennungen bei späteren Berichten derselben Installation aktualisiert werden und sind daher während der Speicherung pseudonymisiert. Die Einzelberichte enthalten keine E-Mail-Adresse oder Klartext-Konto-ID. Sie werden über die Firebase-Aufbewahrungsregel 205 Tage nach dem letzten Bericht zur automatischen Löschung fällig. Das Dashboard steht nur dem Plattforminhaber zur Verfügung. Die App erhebt dafür keinen GPS-Standort.
+
+## Werbung
+
+Die App enthält keine Werbung. Die oben beschriebene Nutzungsstatistik dient der Auswertung des DHBW Planners. Für die geladenen Webmail-Seiten und externe Links gelten zusätzlich die Datenschutzhinweise der jeweiligen Anbieter.
 
 ## Gerätekalender und Benachrichtigungen
 
-Lokale Benachrichtigungen werden auf dem Gerät erzeugt.
+Lokale Stundenplan-Benachrichtigungen werden auf dem Gerät erzeugt. Feed-Mitteilungen werden über Firebase Cloud Messaging zugestellt.
 
 Die optionale Gerätekalender-Synchronisierung benötigt unter Android Lese- und Schreibzugriff auf Kalender und unter iOS vollständigen Kalenderzugriff. Die App fragt erst beim Aktivieren danach. Sie liest und bearbeitet ausschließlich ihre markierten Termine im eigenen Kalender „DHBW Planner“. Übertragen werden Titel, Beginn, Ende, Raum, Dozenten und Kursangaben. Die Kalenderkennung und die Aktivierung werden lokal gespeichert. Je nach verwendetem Kalenderkonto und Systemeinstellungen kann das Betriebssystem die Termine mit dem Kontenanbieter synchronisieren. Die App betreibt dafür keinen eigenen Server. Beim Deaktivieren bleiben bereits übertragene Termine erhalten.
 

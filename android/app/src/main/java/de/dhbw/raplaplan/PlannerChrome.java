@@ -11,6 +11,7 @@ import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.SubMenu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -28,6 +29,7 @@ import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.navigation.NavigationBarView;
+import com.google.android.material.navigationrail.NavigationRailView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -36,6 +38,8 @@ import java.util.Objects;
 import java.util.function.BiConsumer;
 
 final class PlannerChrome {
+    private static final int RAIL_MIN_WIDTH_DP = 600;
+    private static final int RAIL_MIN_HEIGHT_DP = 480;
     private static final int CALENDAR = 1;
     private static final int DUALIS = 2;
     private static final int MAIL = 3;
@@ -45,25 +49,29 @@ final class PlannerChrome {
     private final CoordinatorLayout body;
     private final WebView webView;
     private final LinearLayout root;
+    private final LinearLayout workspace;
     private final Paint navigationInsetPaint = new Paint();
     private MaterialToolbar toolbar;
-    private BottomNavigationView tabs;
+    private NavigationBarView tabs;
+    private boolean wideNavigation;
     private View tabDivider;
     private PlannerSettingsView settings;
     private Context themed;
     private int colorOnSurface;
     private int toolbarInk;
-    private ColorStateList defaultTabIconTint;
-    private ColorStateList defaultTabTextColor;
-    private ColorStateList defaultTabIndicator;
     private Integer mailPageColor;
     private boolean mailSelected;
+    private boolean mailEdge;
+    private int mailNavigationInset;
     private boolean feedSelected;
+    private boolean plannerSelected;
     private boolean feedAccountOpen;
-    private String feedInsetsSnapshot;
+    private String tabInsetsSnapshot;
     private boolean tabsVisible;
+    private boolean reserveRailSpace;
     private int colorSurface;
     private boolean dark;
+    private float chromeFontScale;
     private boolean active;
     private boolean blocked;
     private String lastHeader;
@@ -87,8 +95,11 @@ final class PlannerChrome {
             }
         };
         root.setWillNotDraw(false);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        workspace = new LinearLayout(activity);
+        workspace.setOrientation(LinearLayout.VERTICAL);
+        workspace.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(workspace, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         content.addView(root, frame);
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
@@ -98,12 +109,18 @@ final class PlannerChrome {
         root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
             WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(view);
             if (insets != null) applyInsets(insets);
+            if (model != null && wideNavigation != usesNavigationRail()) {
+                view.post(() -> {
+                    if (wideNavigation != usesNavigationRail()) render();
+                });
+            }
         });
     }
 
     void render(JSONObject model, BiConsumer<String, Object> action) {
         this.model = model;
         this.action = action;
+        tabInsetsSnapshot = null;
         render();
     }
 
@@ -117,11 +134,35 @@ final class PlannerChrome {
         if (mailSelected) render();
     }
 
+    void setMailEdge(boolean enabled) {
+        if (mailEdge == enabled) return;
+        mailEdge = enabled;
+        if (mailSelected) render();
+    }
+
+    int getMailBottomOverlayPx() {
+        if (!overlaysMail() || tabs.getVisibility() != View.VISIBLE) return 0;
+        int measured = tabs.getMeasuredHeight();
+        return mailNavigationInset + (measured > 0 ? measured : dp(58));
+    }
+
+    private boolean overlaysMail() {
+        return mailSelected && mailEdge && !wideNavigation;
+    }
+
+    private boolean overlaysBottomNavigation() {
+        return !wideNavigation && (plannerSelected || feedSelected || overlaysMail());
+    }
+
     private void render() {
         int nightMode = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
         String theme = model.optString("theme");
         boolean useDark = "dark".equals(theme) || ("auto".equals(theme) && nightMode == Configuration.UI_MODE_NIGHT_YES);
-        if (toolbar == null || useDark != dark) buildChrome(useDark);
+        boolean useRail = usesNavigationRail();
+        float fontScale = (float) model.optDouble("textScale", 1);
+        boolean rebuildChrome = toolbar == null || useDark != dark || fontScale != chromeFontScale;
+        if (rebuildChrome) buildChrome(useDark, fontScale);
+        if (rebuildChrome || wideNavigation != useRail) buildNavigation(useRail);
 
         JSONObject header = model.optJSONObject("header");
         JSONObject tabModel = model.optJSONObject("tabs");
@@ -131,15 +172,17 @@ final class PlannerChrome {
         blocked = tabModel != null && tabModel.optBoolean("blocked");
         String selected = tabModel == null || tabModel.isNull("selected") ? "" : tabModel.optString("selected");
         tabsVisible = hasTabs && !selected.isEmpty() && !blocked;
+        reserveRailSpace = wideNavigation && hasTabs && !selected.isEmpty() && blocked;
         mailSelected = tabsVisible && "mail".equals(selected);
-        feedSelected = tabsVisible && "feed".equals(selected);
-        feedAccountOpen = feedSelected && tabModel.optBoolean("feedAccountOpen");
+        plannerSelected = hasTabs && ("calendar".equals(selected) || "dualis".equals(selected));
+        feedSelected = hasTabs && "feed".equals(selected);
+        feedAccountOpen = tabsVisible && feedSelected && tabModel.optBoolean("feedAccountOpen");
         positionTabs();
         boolean mensaBackground = tabsVisible && "calendar".equals(selected) && tabModel.optBoolean("mensaBackground");
         renderSurfaces(mensaBackground);
-        toolbar.setVisibility(header == null || blocked ? View.GONE : View.VISIBLE);
-        toolbar.setAlpha(feedAccountOpen ? 0.62f : 1f);
-        toolbar.setImportantForAccessibility(feedAccountOpen ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        toolbar.setVisibility(header == null ? View.GONE : View.VISIBLE);
+        toolbar.setAlpha(blocked || feedAccountOpen ? 0.62f : 1f);
+        toolbar.setImportantForAccessibility(blocked || feedAccountOpen ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         if (header != null) renderHeader(header);
 
@@ -164,38 +207,37 @@ final class PlannerChrome {
         toolbar.setBackgroundColor(surface);
         toolbar.setTitleTextColor(toolbarInk);
         int tabSurface = mensaBackground ? themed.getColor(R.color.planner_mensa_surface) : surface;
-        tabs.setBackgroundColor(feedSelected ? ColorUtils.setAlphaComponent(tabSurface, 232) : tabSurface);
+        boolean overlapsPage = overlaysBottomNavigation();
+        int alpha = overlaysMail() ? 220 : 232;
+        tabs.setBackgroundColor(overlapsPage ? ColorUtils.setAlphaComponent(tabSurface, alpha) : tabSurface);
+        tabs.setTranslationZ(overlapsPage ? dp(1) : 0);
         tabDivider.setBackgroundColor(page == null && !mensaBackground ? themed.getColor(R.color.planner_divider) : tabSurface);
         navigationInsetPaint.setColor(tabSurface);
         root.invalidate();
-        if (page == null) {
-            tabs.setItemIconTintList(defaultTabIconTint);
-            tabs.setItemTextColor(defaultTabTextColor);
-            tabs.setItemActiveIndicatorColor(defaultTabIndicator);
-        } else {
-            int selected = darkSurface ? 0xffff8995 : 0xffa50013;
-            ColorStateList tint = new ColorStateList(
-                    new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
-                    new int[] { selected, toolbarInk }
-            );
-            tabs.setItemIconTintList(tint);
-            tabs.setItemTextColor(tint);
-            tabs.setItemActiveIndicatorColor(ColorStateList.valueOf(darkSurface ? 0xff333333 : 0xfff1f1f1));
-        }
+        int selected = darkSurface ? 0xffff8995 : 0xffa50013;
+        int unselected = darkSurface ? 0xfff0f0f0 : 0xff292929;
+        ColorStateList tint = new ColorStateList(
+                new int[][] { new int[] { android.R.attr.state_checked }, new int[] {} },
+                new int[] { selected, unselected }
+        );
+        tabs.setItemIconTintList(tint);
+        tabs.setItemTextColor(tint);
+        tabs.setItemActiveIndicatorColor(ColorStateList.valueOf(ColorUtils.blendARGB(tabSurface, unselected, 0.085f)));
         if (active) activity.setPlannerSystemBars(darkSurface);
     }
 
-    private void buildChrome(boolean dark) {
+    private void buildChrome(boolean dark, float fontScale) {
         int scroll = settings == null ? 0 : settings.getScrollY();
         if (toolbar != null) {
-            root.removeView(toolbar);
-            ((ViewGroup) tabs.getParent()).removeView(tabs);
-            root.removeView(tabDivider);
+            workspace.removeView(toolbar);
+            workspace.removeView(tabDivider);
             body.removeView(settings);
         }
         this.dark = dark;
         lastHeader = null;
         Configuration configuration = new Configuration(activity.getResources().getConfiguration());
+        chromeFontScale = fontScale;
+        configuration.fontScale = fontScale;
         configuration.uiMode = (configuration.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) |
                 (dark ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
         ContextThemeWrapper material = new ContextThemeWrapper(activity, R.style.Theme_PlannerMaterial);
@@ -205,19 +247,41 @@ final class PlannerChrome {
         colorOnSurface = MaterialColors.getColor(themed, com.google.android.material.R.attr.colorOnSurface, 0);
         root.setBackgroundColor(colorSurface);
 
-        toolbar = new MaterialToolbar(themed);
+        toolbar = new MaterialToolbar(themed) {
+            @Override
+            public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                return blocked || super.dispatchTouchEvent(event);
+            }
+        };
         toolbar.setBackgroundColor(colorSurface);
         toolbar.setTitleTextColor(colorOnSurface);
         toolbar.setSubtitleTextColor(MaterialColors.getColor(themed, com.google.android.material.R.attr.colorOnSurfaceVariant, colorOnSurface));
-        root.addView(toolbar, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+        toolbar.setMinimumHeight(dp(60));
+        workspace.addView(toolbar, 0, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tabDivider = new View(themed);
+        workspace.addView(tabDivider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
 
-        tabs = new BottomNavigationView(themed);
+        settings = new PlannerSettingsView(themed, this::emit);
+        body.addView(settings, new CoordinatorLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (scroll != 0) settings.post(() -> settings.scrollTo(0, scroll));
+    }
+
+    private boolean usesNavigationRail() {
+        if (root.getWidth() > 0 && root.getHeight() > 0) {
+            return root.getWidth() >= dp(RAIL_MIN_WIDTH_DP) && root.getHeight() >= dp(RAIL_MIN_HEIGHT_DP);
+        }
+        Configuration window = activity.getResources().getConfiguration();
+        return window.screenWidthDp >= RAIL_MIN_WIDTH_DP && window.screenHeightDp >= RAIL_MIN_HEIGHT_DP;
+    }
+
+    private void buildNavigation(boolean useRail) {
+        if (tabs != null && tabs.getParent() instanceof ViewGroup oldParent) oldParent.removeView(tabs);
+        wideNavigation = useRail;
+        tabs = useRail ? new NavigationRailView(themed) : new BottomNavigationView(themed);
         tabs.setBackgroundColor(colorSurface);
         tabs.setElevation(0);
         tabs.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
-        defaultTabIconTint = tabs.getItemIconTintList();
-        defaultTabTextColor = tabs.getItemTextColor();
-        defaultTabIndicator = tabs.getItemActiveIndicatorColor();
         tabs.setItemActiveIndicatorEnabled(true);
         ViewCompat.setOnApplyWindowInsetsListener(tabs, (view, insets) -> insets);
         tabs.setOnItemSelectedListener(item -> {
@@ -231,16 +295,8 @@ final class PlannerChrome {
             emit("tab", id);
             return true;
         });
-        tabDivider = new View(themed);
-        tabDivider.setBackgroundColor(themed.getColor(R.color.planner_divider));
-        root.addView(tabDivider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-        root.addView(tabs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         tabs.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
-                publishFeedInsets());
-
-        settings = new PlannerSettingsView(themed, this::emit);
-        body.addView(settings, new CoordinatorLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (scroll != 0) settings.post(() -> settings.scrollTo(0, scroll));
+                publishTabInsets());
     }
 
     private void renderHeader(JSONObject header) {
@@ -256,20 +312,25 @@ final class PlannerChrome {
         });
         Menu menu = toolbar.getMenu();
         menu.clear();
-        if (header.optBoolean("showSettings")) addAction(menu, "Einstellungen", R.drawable.planner_settings, "openSettings", true);
         if (header.optBoolean("showFeedAccount")) {
-            addAction(menu, "Feed-Konto", R.drawable.planner_feed_account, "openFeedAccount", true);
+            addAction(menu, "Feed-Konto", R.drawable.planner_feed_account, "openFeedAccount");
         }
-        if (header.optBoolean("today")) addAction(menu, "Heute", 0, "today", true);
-        if (header.optBoolean("share")) addAction(menu, "Stundenplan teilen", R.drawable.planner_share, "shareCalendar", false);
+        if (header.optBoolean("today")) addAction(menu, "Heute", 0, "today");
+        if (header.optBoolean("share")) addAction(menu, "Stundenplan teilen", R.drawable.planner_share, "shareCalendar");
         JSONArray profiles = header.optJSONArray("profiles");
         if (profiles != null) addProfiles(menu, profiles);
         JSONObject modules = header.optJSONObject("hiddenModules");
         if (modules != null) {
             String label = modules.optBoolean("showing") ? "Ausgeblendete Module ausblenden"
                     : modules.optInt("count") + " ausgeblendete Module anzeigen";
-            addAction(menu, label, 0, "toggleHiddenModules", false);
+            MenuItem filter = menu.add(label).setIcon(icon(R.drawable.planner_filter));
+            if (modules.optBoolean("showing") && filter.getIcon() != null) {
+                filter.getIcon().setTint(MaterialColors.getColor(themed, androidx.appcompat.R.attr.colorPrimary, toolbarInk));
+            }
+            filter.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+            attachAction(filter, "toggleHiddenModules", null);
         }
+        if (header.optBoolean("showSettings")) addAction(menu, "Einstellungen", R.drawable.planner_settings, "openSettings");
     }
 
     private void renderTabs(JSONObject state, String selected) {
@@ -299,15 +360,18 @@ final class PlannerChrome {
         menu.add(Menu.NONE, id, Menu.NONE, title).setIcon(icon);
     }
 
-    private void addAction(Menu menu, String title, int icon, String name, boolean show) {
+    private void addAction(Menu menu, String title, int icon, String name) {
         MenuItem item = menu.add(title);
         if (icon != 0) item.setIcon(icon(icon));
-        item.setShowAsAction(show ? MenuItem.SHOW_AS_ACTION_ALWAYS : MenuItem.SHOW_AS_ACTION_NEVER);
+        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         attachAction(item, name, null);
     }
 
     private void addProfiles(Menu menu, JSONArray profiles) {
-        Menu group = menu.addSubMenu("Kursprofile");
+        SubMenu group = menu.addSubMenu("Kursprofile");
+        group.getItem().setIcon(icon(R.drawable.planner_profiles));
+        group.getItem().setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
+        group.getItem().setEnabled(!blocked);
         for (int i = 0; i < profiles.length(); i++) {
             JSONObject profile = profiles.optJSONObject(i);
             if (profile == null) continue;
@@ -318,15 +382,7 @@ final class PlannerChrome {
             item.setCheckable(true).setChecked(profile.optBoolean("selected"));
             attachAction(item, "viewProfile", id);
         }
-        for (int i = 0; i < profiles.length(); i++) {
-            JSONObject profile = profiles.optJSONObject(i);
-            if (profile == null || profile.optBoolean("primary")) continue;
-            String id = profile.optString("id");
-            String label = profile.optString("label");
-            attachAction(group.add(label + " als Hauptprofil festlegen"), "makePrimary", id);
-            attachAction(group.add(label + " löschen"), "removeProfile", id);
-        }
-        attachAction(group.add("Profil erstellen"), "addCourse", null);
+        attachAction(group.add("Profile verwalten"), "manageProfiles", null);
     }
 
     private void attachAction(MenuItem item, String name, Object value) {
@@ -354,52 +410,63 @@ final class PlannerChrome {
         int[] position = new int[2];
         root.getLocationInWindow(position);
         View decor = root.getRootView();
-        boolean reserveBars = active && !blocked;
-        int imeBottom = mailSelected || feedSelected ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+        boolean reserveBars = active;
+        int imeBottom = mailSelected || feedSelected || plannerSelected ? insets.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
         updateTabVisibility(imeBottom > bars.bottom);
         int left = reserveBars ? Math.max(0, bars.left - position[0]) : 0;
         int top = reserveBars ? Math.max(0, bars.top - position[1]) : 0;
         int right = reserveBars ? Math.max(0, bars.right - (decor.getWidth() - position[0] - root.getWidth())) : 0;
-        int bottom = reserveBars ? Math.max(0, Math.max(bars.bottom, imeBottom)
-                - (decor.getHeight() - position[1] - root.getHeight())) : 0;
+        int gapBelow = Math.max(0, decor.getHeight() - position[1] - root.getHeight());
+        boolean mailOverlaps = overlaysMail() && imeBottom <= bars.bottom;
+        mailNavigationInset = mailOverlaps ? Math.max(0, bars.bottom - gapBelow) : 0;
+        if (overlaysBottomNavigation() && tabs.getLayoutParams() instanceof CoordinatorLayout.LayoutParams params
+                && params.bottomMargin != mailNavigationInset) {
+            params.bottomMargin = mailNavigationInset;
+            tabs.setLayoutParams(params);
+        }
+        int bottom = reserveBars && !mailOverlaps ? Math.max(0, Math.max(bars.bottom, imeBottom) - gapBelow) : 0;
         if (root.getPaddingLeft() != left || root.getPaddingTop() != top ||
                 root.getPaddingRight() != right || root.getPaddingBottom() != bottom) {
             root.setPadding(left, top, right, bottom);
         }
     }
 
-    private void updateTabVisibility(boolean mailKeyboardVisible) {
-        int visibility = tabsVisible && !mailKeyboardVisible && !feedAccountOpen ? View.VISIBLE : View.GONE;
-        tabs.setVisibility(visibility);
-        tabDivider.setVisibility(feedSelected ? View.GONE : visibility);
-        publishFeedInsets();
+    private void updateTabVisibility(boolean keyboardVisible) {
+        int visibility = tabsVisible && (wideNavigation || !keyboardVisible) && !feedAccountOpen
+                ? View.VISIBLE : View.GONE;
+        // Keep the planner's bottom inset while a sheet covers the tabs.
+        boolean reserveBottomSpace = blocked && !keyboardVisible && !wideNavigation
+                && (plannerSelected || feedSelected);
+        tabs.setVisibility(reserveRailSpace || reserveBottomSpace ? View.INVISIBLE : visibility);
+        tabDivider.setVisibility(wideNavigation || overlaysBottomNavigation() ? View.GONE : visibility);
+        publishTabInsets();
     }
 
     private void positionTabs() {
-        ViewGroup target = feedSelected ? body : root;
-        if (tabs.getParent() != target) {
-            ((ViewGroup) tabs.getParent()).removeView(tabs);
-            if (feedSelected) {
-                CoordinatorLayout.LayoutParams params = new CoordinatorLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                params.gravity = Gravity.BOTTOM;
-                body.addView(tabs, params);
-            } else {
-                root.addView(tabs, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            }
+        ViewGroup target = wideNavigation ? root : overlaysBottomNavigation() ? body : workspace;
+        if (tabs.getParent() == target) return;
+        if (tabs.getParent() instanceof ViewGroup oldParent) oldParent.removeView(tabs);
+        if (wideNavigation) {
+            root.addView(tabs, 0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        } else if (overlaysBottomNavigation()) {
+            CoordinatorLayout.LayoutParams params = new CoordinatorLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.gravity = Gravity.BOTTOM;
+            body.addView(tabs, params);
+        } else {
+            workspace.addView(tabs, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
     }
 
-    private void publishFeedInsets() {
-        int height = tabs.getVisibility() == View.VISIBLE ? Math.max(dp(58), tabs.getHeight()) : 0;
+    private void publishTabInsets() {
+        boolean coversPlanner = !wideNavigation && (plannerSelected || feedSelected) && tabs.getVisibility() != View.GONE;
+        int height = coversPlanner ? Math.max(dp(58), tabs.getHeight()) : 0;
         int cssHeight = Math.round(height / activity.getResources().getDisplayMetrics().density);
-        String script = feedSelected
-                ? "document.documentElement.dataset.plannerAndroidFeedOverlay='';"
-                    + "document.documentElement.style.setProperty('--planner-feed-tab-height','" + cssHeight + "px');"
-                : "delete document.documentElement.dataset.plannerAndroidFeedOverlay;";
-        if (Objects.equals(feedInsetsSnapshot, script)) return;
-        feedInsetsSnapshot = script;
+        String script = "document.documentElement.style.setProperty('--planner-content-bottom','" + cssHeight + "px');";
+        if (Objects.equals(tabInsetsSnapshot, script)) return;
+        tabInsetsSnapshot = script;
         webView.evaluateJavascript(script, null);
     }
 

@@ -1,0 +1,29 @@
+.feed-phase {
+  display: inline-flex;
+  min-inline-size: 1.55em;
+  min-block-size: 1.55em;
+  margin-inline-start: .45em;
+  padding-inline: .3em;
+  align-items: center;
+  justify-content: center;
+  vertical-align: .08em;
+  border: 1px solid var(--line);
+  border-radius: .38em;
+  background: var(--tint, var(--surface, var(--bg)));
+  color: var(--ink);
+  font-size: .72em;
+  font-weight: 750;
+  line-height: 1;
+}
+
+.feed-form fieldset input.feed-phase-input { max-width: 7em; text-transform: uppercase; }
+.feed-channel-name { display: grid; gap: 6px; }
+.feed-naming-guide {
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--feed-muted, var(--muted));
+  font-size: .88rem;
+}
+.feed-naming-guide summary { cursor: pointer; }
+.feed-naming-guide p { margin: 6px 0 0; font-size: inherit; }

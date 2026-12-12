@@ -19,7 +19,7 @@ const PULL_THRESHOLD = 70;
 interface Props {
   entries: ScheduleEntry[];
   hiddenModuleKeys?: Set<string>;
-  onToggleModule?: (moduleKey: string) => void;
+  onEntryActions?: (entry: ScheduleEntry) => void;
   dining: {
     profile: DiningSiteProfile;
     snapshot: DiningSnapshot | null;
@@ -29,6 +29,8 @@ interface Props {
     /** Studienstandort; entscheidet ueber den Wechsel des Essensstandorts. */
     homeSite?: string;
     onSelectSite?: (site: string) => void;
+    selectedFacilityId?: string;
+    onSelectFacility?: (id: string) => void;
   } | null;
   onMensaAtBottom: (visible: boolean) => void;
   onSelectEntry: (entry: ScheduleEntry) => void;
@@ -42,7 +44,7 @@ interface Props {
 export function DayView({
   entries,
   hiddenModuleKeys,
-  onToggleModule,
+  onEntryActions,
   dining,
   onMensaAtBottom,
   onSelectEntry,
@@ -154,7 +156,7 @@ export function DayView({
               entry={e}
               hidden={hiddenModuleKeys?.has(scheduleModuleKey(e))}
               onSelect={onSelectEntry}
-              onToggleModule={onToggleModule}
+              onEntryActions={onEntryActions}
             />
           ))
         )}

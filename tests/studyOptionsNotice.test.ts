@@ -34,7 +34,7 @@ it('zeigt den Einführungshinweis einmal, auch wenn nach dem Datenabruf noch nat
 it('zeigt ohne erkannte Angebote keinen Hinweis und bewahrt Tag, Woche und Monat',()=>{
  mocks.hasOptions='';act(()=>root.render(createElement(App)));
  expect(container.querySelector('[role=dialog]')).toBeNull();
- expect([...container.querySelectorAll('.segmented button')].map(b=>b.textContent)).toEqual(['Tag','Woche','Monat']);
+ expect([...container.querySelectorAll('[aria-label="Kalenderansicht"] button')].map(b=>b.textContent)).toEqual(['Tag','Woche','Monat']);
  expect(mocks.apply).not.toHaveBeenCalled();
 });
 

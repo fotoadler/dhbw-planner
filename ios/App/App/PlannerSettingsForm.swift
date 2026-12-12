@@ -1,5 +1,23 @@
 import SwiftUI
 
+extension DynamicTypeSize {
+    static func plannerSize(_ textSize: String) -> Self {
+        switch textSize {
+        case "large": return .xLarge
+        case "extra-large": return .xxLarge
+        default: return .large
+        }
+    }
+}
+
+
+struct PlannerCourseProfileOption: Decodable, Equatable, Identifiable {
+    let id: String
+    let label: String
+    let primary: Bool
+    let selected: Bool
+}
+
 struct PlannerSettingsModel: Decodable, Equatable {
     struct Option: Decodable, Equatable {
         let value: String
@@ -13,6 +31,7 @@ struct PlannerSettingsModel: Decodable, Equatable {
         let partner: URL
     }
 
+    let profiles: [PlannerCourseProfileOption]
     let course: String
     let source: String
     let updatedAt: String?
@@ -20,12 +39,17 @@ struct PlannerSettingsModel: Decodable, Equatable {
     let raplaError: Bool
     let theme: String
     let themeOptions: [Option]
+    let textSize: String
+    let textSizeOptions: [Option]
     let calendarView: String
     let calendarOptions: [Option]
     let mensa: String
     let mensaOptions: [Option]
     let morningEnabled: Bool
     let morningTime: String
+    let highlightOnlineEvents: Bool
+    let dualisProtection: Bool?
+    let dualisProtectionMessage: String?
     let liveEnabled: Bool
     let reminderEnabled: Bool
     let reminderMinutes: Int
@@ -78,19 +102,64 @@ final class PlannerSettingsStore: ObservableObject {
 struct PlannerSettingsForm: View {
     @ObservedObject var store: PlannerSettingsStore
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var raplaDraft = ""
+    @State private var profileToDelete: PlannerCourseProfileOption?
+    @State private var confirmProfileDelete = false
     @FocusState private var editingReminder: Bool
 
     private var model: PlannerSettingsModel { store.model }
+    private var settingsTextSize: DynamicTypeSize { .plannerSize(model.textSize) }
 
     var body: some View {
         Form {
             Section {
-                HStack {
-                    Text(model.course)
-                    Spacer()
-                    Text(model.source).foregroundStyle(.secondary)
+                if model.profiles.isEmpty {
+                    HStack {
+                        Text(model.course)
+                        Spacer()
+                        Text(model.source).foregroundStyle(.secondary)
+                    }
+                } else {
+                    ForEach(model.profiles) { profile in
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(spacing: 0) {
+                                Button { store.send("viewProfile", profile.id) } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(profile.label).foregroundStyle(.primary)
+                                            if profile.primary { Text("Hauptprofil").font(.footnote).foregroundStyle(.secondary) }
+                                        }
+                                        Spacer(minLength: 4)
+                                        if profile.selected {
+                                            Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true)
+                                        }
+                                    }
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityAddTraits(profile.selected ? .isSelected : [])
+                                if !profile.primary {
+                                    Button { store.send("makePrimary", profile.id) } label: {
+                                        Image(systemName: "star").frame(width: 44, height: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("\(profile.label) als Hauptprofil festlegen")
+                                    Button {
+                                        profileToDelete = profile
+                                        confirmProfileDelete = true
+                                    } label: {
+                                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Profil \(profile.label) löschen")
+                                }
+                            }
+                            detailButton("Module auswählen", action: "modules", value: profile.id)
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Module auswählen für \(profile.label)")
+                        }
+                    }
                 }
                 Button { store.send("addCourse", nil) } label: {
                     Label("Kurs hinzufügen", systemImage: "plus")
@@ -110,7 +179,7 @@ struct PlannerSettingsForm: View {
                         }
                     }
                 }
-                detailButton("Module auswählen", action: "modules")
+                if model.profiles.isEmpty { detailButton("Module auswählen", action: "modules") }
             } header: { Text("Dein Stundenplan") } footer: {
                 if let updatedAt = model.updatedAt { Text("Stundenplan aktualisiert: \(updatedAt)") }
             }
@@ -136,8 +205,22 @@ struct PlannerSettingsForm: View {
 
             Section("Allgemein") {
                 picker("Design", value: store.binding("themeMode", \.theme), options: model.themeOptions)
+                picker("Schriftgröße", value: store.binding("textSize", \.textSize), options: model.textSizeOptions)
                 picker("Kalenderstart", value: store.binding("defaultCalendarView", \.calendarView), options: model.calendarOptions)
+                Toggle("Online-Termine farblich markieren", isOn: store.binding("highlightOnlineEvents", \.highlightOnlineEvents))
                 picker("Mensa-Speiseplan", value: store.binding("mensa", \.mensa), options: model.mensaOptions)
+                if let enabled = model.dualisProtection {
+                    Button { store.send("dualisProtection", !enabled) } label: {
+                        HStack {
+                            Text("Dualis mit Gerätesperre schützen")
+                            Spacer()
+                            Text(enabled ? "An" : "Aus").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let message = model.dualisProtectionMessage, !message.isEmpty {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                }
                 if model.usageAvailable == true {
                     Button { store.send("usageSettings", nil) } label: {
                         Label("Nutzungsstatistik", systemImage: "chart.bar")
@@ -194,7 +277,14 @@ struct PlannerSettingsForm: View {
                 }
             }
         }
+        .dynamicTypeSize(settingsTextSize)
         .tint(Color(uiColor: .systemRed))
+        .alert("Profil löschen?", isPresented: $confirmProfileDelete, presenting: profileToDelete) { profile in
+            Button("Abbrechen", role: .cancel) {}
+            Button("Löschen", role: .destructive) { store.send("removeProfile", profile.id) }
+        } message: { profile in
+            Text("„\(profile.label)“ aus deinen Kursprofilen entfernen?")
+        }
         .onAppear { raplaDraft = model.raplaLink ?? "" }
         .onChange(of: model.raplaLink) { value in raplaDraft = value ?? "" }
         .onChange(of: editingReminder) { store.setReminderEditing($0) }
@@ -226,8 +316,8 @@ struct PlannerSettingsForm: View {
         .accessibilityValue(selectedLabel)
     }
 
-    private func detailButton(_ title: String, action: String) -> some View {
-        Button { store.send(action, nil) } label: {
+    private func detailButton(_ title: String, action: String, value: String? = nil) -> some View {
+        Button { store.send(action, value) } label: {
             HStack {
                 Text(title).foregroundStyle(.primary)
                 Spacer()
@@ -250,7 +340,7 @@ struct PlannerSettingsForm: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if dynamicTypeSize.isAccessibilitySize {
+            if settingsTextSize == .xxLarge {
                 VStack(spacing: 8) { supportBenefits }
             } else {
                 HStack(spacing: 8) { supportBenefits }

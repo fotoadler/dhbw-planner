@@ -13,6 +13,7 @@ import { feedAccountItems, type FeedAccountItem } from './accountMenu';
 import { NativePasskeyLogin, NativePasskeySetup } from './NativePasskeys';
 import { nativeFeedAccountAvailable } from './nativeFeedAccount';
 import { FeedHomePager } from './FeedHomePager';
+import { ChannelPhase } from './ChannelPhase';
 import { FeedAccountSheet, SheetRow } from './FeedAccountSheet';
 import sheetStyles from './accountSheet.module.css';
 import { FeedApplicationStatus } from './FeedApplicationStatus';
@@ -77,12 +78,12 @@ function Sentinel({ scroller, active, load }: { scroller: HTMLElement | null; ac
 }
 
 export const FeedView = forwardRef<FeedNavigation, {
-  account: CampusFeedAccount; active: boolean; now: number; site?: string;
+  account: CampusFeedAccount; active: boolean; iosNative?: boolean; now: number; site?: string;
   primaryCourse?: FeedCourse | null; primaryCourseReady: boolean; primaryCourseError?: string; onCalendar: (start: number) => void;
   onOpenPost: (id: string) => void;
   requestedPost?: string; consumeRequestedPost: (post: undefined) => void;
   accountOpen: boolean; onAccountOpenChange: (open: boolean) => void;
-}>(function FeedView({ account, active, now, site, primaryCourse, primaryCourseReady: courseReady, primaryCourseError = '', onCalendar, onOpenPost, requestedPost, consumeRequestedPost, accountOpen, onAccountOpenChange }, ref) {
+}>(function FeedView({ account, active, iosNative, now, site, primaryCourse: calendarCourse, primaryCourseReady: courseReady, primaryCourseError = '', onCalendar, onOpenPost, requestedPost, consumeRequestedPost, accountOpen, onAccountOpenChange }, ref) {
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }]);
   const [accountStack, setAccountStack] = useState<AccountRoute[]>([ACCOUNT_ROOT]);
   const sheetRoute = accountStack[accountStack.length - 1];
@@ -106,7 +107,10 @@ export const FeedView = forwardRef<FeedNavigation, {
   const campus = homeCampus;
   const newProfiles = useCampusProfileNotice(active && mode === 'feed', accountId, homeCampus, now, noticeRevision);
   const directory = discovered?.campus === campus ? discovered : undefined;
-  const courseKey = primaryCourse?.key;
+  const courseKey = calendarCourse?.key;
+  const loadCourseName = useCallback(() => feedCall('courseDisplayName', { courseKey }), [courseKey]);
+  const courseName = useResource(!!courseKey && !!accountId && active && mode === 'discover', loadCourseName, true).value;
+  const primaryCourse = calendarCourse && courseName ? { ...calendarCourse, name: courseName } : calendarCourse;
   const notifications = useFeedNotifications(account.viewer, active, onOpenPost, accountId, primaryCourse === null ? null : courseKey);
   const pushEnabled = account.viewer?.push?.enabled !== false;
   const mutedProfiles = account.viewer?.push?.mutedProfiles ?? [];
@@ -347,7 +351,7 @@ export const FeedView = forwardRef<FeedNavigation, {
       (entry.campuses !== 'all' && entry.campuses.length === 1) === regional)
       .sort((a, b) => (isNewCampusProfile(b.newAt, now) ? b.newAt! : 0) - (isNewCampusProfile(a.newAt, now) ? a.newAt! : 0))
       .map(entry => row(entry, { recent: isNewCampusProfile(entry.newAt, now), showCampus: !regional }));
-    return <FeedHomePager mode={mode} onChange={setMode} feedRef={setFeedScroll}
+    return <FeedHomePager mode={mode} onChange={setMode} feedRef={setFeedScroll} iosNative={iosNative && shown}
         notice={<>
           {mode === 'feed' && newProfiles.visible && homeCampus && <div className="feed-discovery-notice">
             <button className="feed-discovery-link" type="button" onClick={() => {
@@ -495,7 +499,7 @@ export const FeedView = forwardRef<FeedNavigation, {
         return <>
           <button type="button" className="feed-button feed-primary" onClick={() => openAccount({ name: 'apply' })}>Öffentlichen Kanal beantragen</button>
           {managed.length ? <ul className={sheetStyles.list}>{managed.map(entry => <li key={entry.profile.id}>
-            <SheetRow icon={<ProfileAvatar name={entry.profile.name} photo={entry.profile.avatar} />} title={entry.profile.name}
+            <SheetRow icon={<ProfileAvatar name={entry.profile.name} photo={entry.profile.avatar} />} title={<>{entry.profile.name}<ChannelPhase phase={entry.profile.phase} /></>}
               subtitle={entry.setupRequired ? 'Einrichtung offen' : entry.profile.handle ? '@' + entry.profile.handle : campusLabel(entry.profile.campuses)}
               onClick={() => entry.setupRequired ? openAccount({ name: 'edit', id: entry.profile.id, firstRun: true })
                 : openPublisher({ name: 'profile', id: entry.profile.id })} />

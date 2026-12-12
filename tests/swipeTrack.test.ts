@@ -17,6 +17,8 @@ describe('Kalendervorschau', () => {
     expect(adjacentPlanDay('2026-12-18', 1, '2026-12-08', new Set())).toBe('2026-12-21');
     expect(adjacentPlanDay('2026-12-18', 1, '2026-12-08', new Set(['2026-12-19']))).toBe('2026-12-19');
     expect(adjacentPlanDay('2026-12-11', 1, '2026-12-12', new Set())).toBe('2026-12-12');
+    expect(adjacentPlanDay('2026-12-11', 1, '2026-12-13', new Set())).toBe('2026-12-13');
+    expect(adjacentPlanDay('2026-12-12', 1, '2026-12-12', new Set())).toBe('2026-12-14');
   });
 
   it('lädt bei Rapla die sichtbaren Wochen aller drei Monatsraster nur einmal', () => {

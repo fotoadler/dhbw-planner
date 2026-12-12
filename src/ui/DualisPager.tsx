@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { DualisPage } from './backNavigation';
 import { DualisView } from './DualisView';
+import { SegmentedNavigation } from './SegmentedNavigation';
 import type { UseDualis } from './useDualis';
 
 const pages: { id: DualisPage; label: string }[] = [
@@ -9,23 +10,51 @@ const pages: { id: DualisPage; label: string }[] = [
   { id: 'documents', label: 'Dokumente' },
 ];
 
-export function DualisPager({ dualis, site, page, onChange }: {
+export function DualisPager({ dualis, site, page, onChange, iosNative }: {
   dualis: UseDualis;
   site?: string;
   page: DualisPage;
   onChange: (page: DualisPage) => void;
+  iosNative?: boolean;
 }) {
+  const subnav = useRef<HTMLDivElement>(null);
   const pager = useRef<HTMLDivElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   const selected = useRef(page);
   const [visited, setVisited] = useState<DualisPage[]>([page]);
 
-  const scrollTo = (next: DualisPage, smooth: boolean) => {
-    const node = pager.current;
-    if (!node) return;
-    const behavior = smooth && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
-    node.scrollTo({ left: pages.findIndex(item => item.id === next) * node.clientWidth, behavior });
-  };
+  useLayoutEffect(() => {
+    const bar = subnav.current;
+    const navigation = bar?.querySelector('.segmented-navigation');
+    const logout = bar?.querySelector('.dualis__logoutbtn');
+    if (!bar || !navigation || !logout || iosNative) return;
+    const range = document.createRange();
+    if (typeof range.getBoundingClientRect !== 'function') return;
+    const buttons = Array.from(navigation.querySelectorAll('button'));
+    const horizontalPadding = (style: CSSStyleDeclaration) =>
+      parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    const resize = () => {
+      // Android can enlarge WebView text without changing the CSS viewport.
+      const segmentWidth = Math.max(...buttons.map(button => {
+        range.selectNodeContents(button);
+        return range.getBoundingClientRect().width + horizontalPadding(getComputedStyle(button));
+      }));
+      const gap = parseFloat(getComputedStyle(bar).columnGap) || 0;
+      const needed = Math.ceil(segmentWidth) * buttons.length +
+        horizontalPadding(getComputedStyle(navigation)) + gap + logout.getBoundingClientRect().width;
+      bar.toggleAttribute('data-wrap-segments', needed > bar.clientWidth);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(bar);
+    observer.observe(navigation);
+    window.addEventListener('resize', resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
+      bar.removeAttribute('data-wrap-segments');
+    };
+  }, [iosNative]);
 
   useLayoutEffect(() => {
     const node = pager.current;
@@ -33,7 +62,7 @@ export function DualisPager({ dualis, site, page, onChange }: {
     const resize = () => {
       const index = pages.findIndex(item => item.id === selected.current);
       node.scrollTo({ left: index * node.clientWidth, behavior: 'instant' });
-      indicator.current?.style.setProperty('--dualis-page-offset', String(index));
+      indicator.current?.style.setProperty('--segment-offset', String(index));
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -45,17 +74,18 @@ export function DualisPager({ dualis, site, page, onChange }: {
     setVisited(previous => previous.includes(page) ? previous : [...previous, page]);
     if (selected.current !== page) {
       selected.current = page;
-      scrollTo(page, true);
+      const index = pages.findIndex(item => item.id === page);
+      const node = pager.current;
+      node?.scrollTo({ left: index * node.clientWidth, behavior: 'instant' });
+      indicator.current?.style.setProperty('--segment-offset', String(index));
     }
   }, [page]);
 
   return <div className="dualis-pager-shell">
-    <div className="dualis__subnav">
-      <nav className="segmented dualis-pager-tabs" aria-label="Dualis-Ansicht">
-        <span ref={indicator} className="dualis-pager-indicator" aria-hidden="true" />
-        {pages.map(item => <button key={item.id} type="button" aria-pressed={page === item.id}
-          onClick={() => scrollTo(item.id, true)}>{item.label}</button>)}
-      </nav>
+    <div className="dualis__subnav" ref={subnav}>
+      <SegmentedNavigation label="Dualis-Ansicht" items={pages} selected={page}
+        iosNative={iosNative ? 'dualis' : undefined}
+        indicatorRef={indicator} onSelect={onChange} />
       <button type="button" className="iconbtn dualis__logoutbtn" aria-label="Abmelden" onClick={() => {
         onChange('overview');
         void dualis.logout();
@@ -71,7 +101,7 @@ export function DualisPager({ dualis, site, page, onChange }: {
       const node = event.currentTarget;
       if (!node.clientWidth) return;
       const offset = Math.max(0, Math.min(2, node.scrollLeft / node.clientWidth));
-      indicator.current?.style.setProperty('--dualis-page-offset', String(offset));
+      indicator.current?.style.setProperty('--segment-offset', String(offset));
       const next = pages[Math.round(offset)].id;
       if (selected.current !== next) {
         selected.current = next;

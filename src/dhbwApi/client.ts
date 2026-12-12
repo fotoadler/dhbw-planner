@@ -10,7 +10,7 @@
 
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { mondayOf, ymdKey } from '../lib/berlinTime';
-import { isExamTitle, isHolidayTitle, isOnlineTitle } from '../schedule/entryType';
+import { isDeadlineTitle, isExamTitle, isHolidayTitle, isOnlineTitle } from '../schedule/entryType';
 import { ScheduleEntry } from '../types';
 
 export const DHBW_API_BASE_URL = 'https://api.dhbw.app';
@@ -180,12 +180,13 @@ export function mapScheduleItem(item: DhbwScheduleItem): ScheduleEntry | null {
   if (typeof item.startTime !== 'string' || typeof item.endTime !== 'string') return null;
   const start = new Date(item.startTime);
   const end = new Date(item.endTime);
-  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) return null;
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end < start) return null;
 
   const rawTitle = (item.name ?? 'Termin').trim() || 'Termin';
   const kind = (item.type ?? '').toUpperCase();
   const embeddedLecturer = rawTitle.match(/^(.*?)(?:\s*<([^<>]+)>)\s*$/);
   const title = embeddedLecturer?.[1].trim() || rawTitle;
+  if (+end === +start && !isDeadlineTitle(title, true)) return null;
 
   // Der Typ wird am bereinigten Titel bestimmt: Der Zusatz in spitzen Klammern
   // enthält Dozent oder Raum und darf die Einstufung nicht beeinflussen.

@@ -1,13 +1,16 @@
 {
   "name": "dhbw-planner",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.6.3",
   "description": "Schlanke DHBW-App für Rapla-Stundenpläne, Dualis, Gerätekalender-Synchronisierung und lokale Benachrichtigungen.",
   "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:release": "DHBW_REQUIRE_PRODUCTION_FEED=1 npm run build",
+    "admin:dev": "vite --config admin/vite.config.ts",
+    "admin:build": "tsc --noEmit && vite build --config admin/vite.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -22,11 +25,11 @@
   },
   "homepage": "https://github.com/fotoadler/dhbw-planner#readme",
   "dependencies": {
-    "@capacitor/android": "^7.6.7",
+    "@capacitor/android": "^7.6.11",
     "@capacitor/app": "^7.0.0",
-    "@capacitor/core": "^7.0.0",
+    "@capacitor/core": "^7.6.11",
     "@capacitor/haptics": "^7.0.5",
-    "@capacitor/ios": "^7.6.7",
+    "@capacitor/ios": "^7.6.11",
     "@capacitor/local-notifications": "^7.0.0",
     "@capacitor/preferences": "^7.0.0",
     "@capacitor/push-notifications": "7.0.7",
@@ -44,13 +47,24 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.0.0",
+    "@capacitor/cli": "^7.6.11",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "@vitejs/plugin-react": "^4.3.4",
+    "@vitejs/plugin-react": "^5.2.0",
     "jsdom": "^25.0.1",
     "typescript": "^5.6.3",
-    "vite": "^6.0.0",
-    "vitest": "^3.0.0"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "^1.14.7"
+    },
+    "@capacitor/cli": {
+      "tar": "^8.0.2"
+    }
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

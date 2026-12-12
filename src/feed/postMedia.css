@@ -3,7 +3,7 @@
 .feed-slides::-webkit-scrollbar { display: none; }
 .feed-slide { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; aspect-ratio: 1.62; background: var(--feed-fill, var(--tint)); }
 .feed-slide img { display: block; width: 100%; height: 100%; object-fit: cover; user-select: none; }
-.feed-gallery-count { position: absolute; top: 8px; right: 8px; padding: 3px 7px; color: #fff; background: #000a; border-radius: 999px; font-size: 11px; pointer-events: none; }
+.feed-gallery-count { position: absolute; top: 8px; right: 8px; padding: 3px 7px; color: #fff; background: #000a; border-radius: 999px; font-size: 0.6875rem; pointer-events: none; }
 .feed-dots { display: flex; justify-content: center; height: 26px; }
 .feed-dots button { display: grid; place-items: center; width: 34px; min-height: 26px; border: 0; background: transparent; cursor: pointer; }
 .feed-dots span { width: 5px; height: 5px; border-radius: 50%; background: var(--ink-3, var(--muted)); opacity: .5; }
@@ -27,9 +27,9 @@
 .feed-tile-excerpt > svg { width: 16px; height: 16px; color: var(--accent-strong, var(--accent)); }
 .feed-tile-excerpt strong {
   align-self: start; min-width: 0; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical;
-  overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.22;
+  overflow: hidden; overflow-wrap: anywhere; font-size: 0.8125rem; line-height: 1.22;
 }
-.feed-tile-excerpt small { font-size: 10px; line-height: 1; }
+.feed-tile-excerpt small { font-size: 0.625rem; line-height: 1; }
 @media (max-width: 350px) {
   .feed-tile-excerpt { gap: 4px; padding: 7px; }
   .feed-tile-excerpt strong { -webkit-line-clamp: 3; }

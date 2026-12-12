@@ -26,7 +26,7 @@
 .grabber { display: grid; place-items: center; height: 17px; touch-action: none; }
 .grabber::before { content: ''; width: 32px; height: 4px; border-radius: 2px; background: var(--ink); opacity: .24; }
 .title { display: flex; gap: 3px; align-items: center; }
-.title h2 { margin: 0; padding-left: 6px; font-size: 18px; flex: 1; }
+.title h2 { margin: 0; padding-left: 6px; font-size: 1.125rem; flex: 1; }
 .title button { border: 0; background: transparent; }
 .scroll { flex: 1; overflow: auto; overscroll-behavior: contain; min-height: 0; }
 .content { padding: 10px 14px max(14px, var(--planner-system-bottom, env(safe-area-inset-bottom))); display: grid; gap: 9px; }

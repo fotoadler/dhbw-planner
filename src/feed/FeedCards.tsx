@@ -3,6 +3,7 @@ import type { Photo, Post, Profile } from '../../functions/src/model';
 import { feedMediaUrl } from './config';
 import { campusLabel, dateTime, shortDate } from './presentation';
 import { PostTextPreview } from './PostTextPreview';
+import { ChannelPhase } from './ChannelPhase';
 import './postMedia.css';
 
 export function FeedIcon({ kind }: { kind: 'plus' | 'grid' | 'post' | 'heart' | 'photo' | 'calendar' | 'link' | 'more' | 'check' | 'back' | 'person' | 'pin' | 'close' | 'settings' | 'bell' | 'bellOff' }) {
@@ -38,7 +39,7 @@ export function ProfileAvatar({ name, photo }: { name: string; photo?: Photo | n
 }
 
 export function ProfileName({ profile }: { profile: Profile }) {
-  return <><strong>{profile.name}</strong><span className="feed-verified" role="img" aria-label="Freigegeben"><FeedIcon kind="check" /></span></>;
+  return <><strong>{profile.name}</strong><ChannelPhase phase={profile.phase} /><span className="feed-verified" role="img" aria-label="Freigegeben"><FeedIcon kind="check" /></span></>;
 }
 
 export function FeedGallery({ photos, onRemove, onReorder }: {

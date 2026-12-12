@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { WeekView } from '../src/ui/WeekView';
 import { WeekStrip } from '../src/ui/WeekStrip';
 import { weekNowMarker } from '../src/ui/weekNow';
-import { wallMinutes, isCurrentWeekendWeek } from '../src/ui/weekLayout';
+import { wallMinutes, isPlanDay } from '../src/ui/weekLayout';
 import { berlinDayKey, formatTime } from '../src/lib/berlinTime';
 import { parseRaplaWeek } from '../src/rapla/parser';
 import { WEEK_FIXTURE } from './fixtures';
@@ -112,8 +112,10 @@ describe('dynamische Jetzt-Linie', () => {
       onSelect: vi.fn(), onWeekChange: vi.fn(),
     })));
     expect(container.querySelectorAll('.weekstrip__day')).toHaveLength(5);
-    expect(isCurrentWeekendWeek(otherDays[5], '2026-10-11')).toBe(false);
-    expect(isCurrentWeekendWeek('2026-10-10', '2026-10-11')).toBe(true);
+    expect(isPlanDay(otherDays[5], '2026-10-11')).toBe(false);
+    expect(isPlanDay('2026-10-10', '2026-10-11')).toBe(false);
+    expect(isPlanDay('2026-10-11', '2026-10-11')).toBe(true);
+    expect(isPlanDay('2026-10-10', '2026-10-11', new Set(['2026-10-10']))).toBe(true);
   });
 
   it('aktualisiert Position und Beschriftung regelmäßig und räumt den Timer auf', () => {
@@ -141,39 +143,47 @@ describe('dynamische Jetzt-Linie', () => {
     expect(marker()?.textContent).toBe('11:30');
   });
 
-  it('verwendet den echten heutigen Tag statt eines veralteten today-Props und zeigt leere Wochenendtage', () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-10-10T08:00:00Z'));
-    render();
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(7);
+  it('hebt den belegten Samstag hervor, auch wenn das today-Prop noch Freitag zeigt', () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-10T08:00:00Z'));
+    render({ scheduledDays: new Set(['2026-10-10']) });
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(6);
     expect(marker()).not.toBeNull();
-    expect(container.querySelector<HTMLElement>('.weekview__now-dot')?.style.left).toBe(`${5 / 7 * 100}%`);
+    expect(container.querySelector<HTMLElement>('.weekview__now-dot')?.style.left).toBe(`${5 / 6 * 100}%`);
     expect(container.querySelector('.weekview__dayhead.is-today')?.textContent).toBe('Sa10.');
     act(() => vi.advanceTimersByTime(24 * 60 * 60_000));
-    expect(marker()).not.toBeNull();
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(7);
-    expect(container.querySelector('.weekview__dayhead.is-today')?.textContent).toBe('So11.');
-    render({ weekDays: ['2026-10-12'] });
     expect(marker()).toBeNull();
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(6);
   });
 
-  it('blendet beide leeren Wochenendtage ab Berliner Samstag ein, obwohl UTC noch Freitag ist', () => {
+  it('hält leere Wochenendtage beim Wechsel zum Berliner Samstag ausgeblendet', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-09T21:59:59Z')); render();
     expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
     vi.setSystemTime(new Date('2026-10-09T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(7);
-    expect(container.querySelector('.weekview__dayhead.is-today')?.textContent).toBe('Sa10.');
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
+    expect(container.querySelector('.weekview__dayhead.is-today')).toBeNull();
   });
 
-  it('zeigt beim nativen App-Resume sofort das Wochenende nach einem suspendierten Freitag', () => {
+  it('zeigt einen freien Sonntag als Heute-Hinweis außerhalb des Wochenrasters', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-11T09:00:00Z'));
+    const onOpenDay = vi.fn();
+    render({ onOpenDay });
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
+    const today = container.querySelector<HTMLButtonElement>('.weekview__today-note button');
+    expect(today?.textContent).toContain('Heute · Sonntag');
+    act(() => today?.click());
+    expect(onOpenDay).toHaveBeenCalledWith('2026-10-11');
+  });
+
+  it('hält leere Wochenendtage auch nach dem nativen App-Resume ausgeblendet', () => {
     vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-09T18:00:00Z')); render();
     expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
     vi.setSystemTime(new Date('2026-10-10T08:00:00Z'));
     act(() => resume.current!());
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(7);
-    expect(container.querySelector('.weekview__dayhead.is-today')?.textContent).toBe('Sa10.');
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
+    expect(container.querySelector('.weekview__dayhead.is-today')).toBeNull();
   });
 
   it.each([
@@ -202,12 +212,12 @@ describe('dynamische Jetzt-Linie', () => {
   it('entfernt die Linie bei Berliner Wochenwechsel auch mit veraltetem today-Prop', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-11T16:30:00Z'));
-    render();
+    render({ scheduledDays: new Set(['2026-10-11']) });
     expect(marker()).not.toBeNull();
     vi.setSystemTime(new Date('2026-10-11T22:00:00Z'));
     act(() => window.dispatchEvent(new Event('focus')));
     expect(marker()).toBeNull();
-    expect(container.querySelectorAll('.weekview__col')).toHaveLength(5);
+    expect(container.querySelectorAll('.weekview__col')).toHaveLength(6);
   });
 
   it('folgt Zoom-Änderungen ohne einen weiteren Timer anzulegen', () => {

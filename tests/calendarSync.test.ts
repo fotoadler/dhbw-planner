@@ -75,6 +75,15 @@ describe('Gerätekalender-Abgleich', () => {
     const deadline = await calendarEvent(entry('2026-10-12T10:00:00+02:00', '2026-10-12T10:00:00+02:00'));
     expect(deadline.allDay).toBe(false); expect(deadline.end - deadline.start).toBe(60_000);
   });
+
+  it('exportiert einen kurzen Hinweis um Mitternacht mit seiner Uhrzeit', async () => {
+    const start = '2026-12-14T00:00:00+01:00';
+    const end = '2026-12-14T00:15:00+01:00';
+    const event = await calendarEvent(entry(start, end));
+    expect(event.allDay).toBe(false);
+    expect(event.start).toBe(Date.parse(start));
+    expect(event.end).toBe(Date.parse(end));
+  });
 });
 
 it('bereinigt beim Kurswechsel auch frühere Kursdaten außerhalb des neuen Zeitbereichs', async () => {

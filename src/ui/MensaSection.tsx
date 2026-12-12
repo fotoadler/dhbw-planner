@@ -1,7 +1,8 @@
 /** Gemeinsame Mensa-UI; Inhalt und Normalisierung kommen aus dem Standortprofil. */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { DietIcon, DietLegend, getDietMarks } from './MensaDietIcon';
+import { SegmentedNavigation } from './SegmentedNavigation';
 import type { DiningDay, DiningFacility, DiningLoadStatus, DiningMeal, DiningPartner, DiningSnapshot } from '../mensa/model';
 import {
   DINING_SITE_OPTIONS,
@@ -18,15 +19,15 @@ interface Props {
   selectedDay: string;
   homeSite?: string;
   onSelectSite?: (site: string) => void;
+  selectedFacilityId?: string;
+  onSelectFacility?: (id: string) => void;
 }
 
-export function MensaSection({ profile, snapshot, status, error, selectedDay, homeSite, onSelectSite }: Props) {
+export function MensaSection({
+  profile, snapshot, status, error, selectedDay, homeSite, onSelectSite,
+  selectedFacilityId, onSelectFacility,
+}: Props) {
   const facilities = snapshot?.facilities ?? [];
-  const [selectedFacilityId, setSelectedFacilityId] = useState(() => facilities[0]?.id ?? profile.facilities[0]?.id ?? '');
-
-  useEffect(() => {
-    setSelectedFacilityId(facilities[0]?.id ?? profile.facilities[0]?.id ?? '');
-  }, [profile.site, facilities.length]);
 
   // Der Wechsel haengt am Studienstandort, nicht am gerade gezeigten Profil:
   // sonst verschwaende der Wähler nach dem ersten Wechsel und der Weg zurueck
@@ -72,20 +73,10 @@ export function MensaSection({ profile, snapshot, status, error, selectedDay, ho
         {profile.officialInfoUrl && <ExternalLink href={profile.officialInfoUrl} label="Offizielle Infos" compact />}
       </>}
 
-      {facilities.length > 1 && (
-        <nav className="mensa__tabs" aria-label="Einrichtung auswählen">
-          {facilities.map((facility) => (
-            <button
-              key={facility.id}
-              type="button"
-              className={facility.id === selectedFacility?.id ? 'is-active' : ''}
-              aria-pressed={facility.id === selectedFacility?.id}
-              onClick={() => setSelectedFacilityId(facility.id)}
-            >
-              {facility.shortName ?? facility.name}
-            </button>
-          ))}
-        </nav>
+      {facilities.length > 1 && selectedFacility && (
+        <SegmentedNavigation className="mensa__tabs" label="Einrichtung auswählen"
+          items={facilities.map(facility => ({ id: facility.id, label: facility.shortName ?? facility.name }))}
+          selected={selectedFacility.id} onSelect={id => onSelectFacility?.(id)} />
       )}
 
       {selectedFacility && (

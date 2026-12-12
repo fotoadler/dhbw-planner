@@ -9,7 +9,7 @@
  * Der Plugin-Teil liegt in useBackButton.ts.
  */
 
-export type Section = 'calendar' | 'dualis' | 'mail' | 'feed' | 'settings';
+export type Section = 'calendar' | 'dualis' | 'mail' | 'feed';
 export type CalendarView = 'day' | 'week' | 'month';
 export type DualisPage = 'overview' | 'exams' | 'documents';
 
@@ -36,7 +36,7 @@ export type BackAction =
   | 'exit-app';
 
 export function resolveBackAction(state: BackNavigationState): BackAction {
-  if (state.showSettings || state.section === 'settings') return 'close-settings';
+  if (state.showSettings) return 'close-settings';
   if (state.section === 'calendar' && (state.calendarView === 'week' || state.calendarView === 'month') && state.weekDetailsOpen) return 'close-week-details';
   if (state.section === 'calendar' && state.selectedBlockKey) return 'close-course';
   if (state.section === 'mail' || state.section === 'feed') return 'to-calendar';

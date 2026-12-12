@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings } from '../src/store/preferences';
-import { addCourseProfile, makePrimaryProfile, removeCourseProfile, returnToPrimaryProfile, settingsForProfile, withCourseProfiles } from '../src/store/courseProfiles';
+import { addCourseProfile, makePrimaryProfile, removeCourseProfile, returnToPrimaryProfile, saveCourseProfileModules, settingsForProfile, withCourseProfiles } from '../src/store/courseProfiles';
 const configured: AppSettings = { ...DEFAULT_SETTINGS, scheduleSource: 'dhbw-api',
   apiSelection: { site: 'RV', degree: 'Wirtschaftsinformatik', course: 'WI2024A' }, hiddenModules: ['hidden-main'] };
 const second: AppSettings = { ...configured, apiSelection: { site: 'FN', degree: 'Informatik', course: 'INF2024A' }, hiddenModules: [] };
@@ -62,4 +62,23 @@ it('übernimmt eine erneut bestätigte Wahl für ein bestehendes Profil, ohne Pr
  expect(main.apiSelection?.selectedOptionalModules).toEqual(['Hauptwahlfach']);
  expect(main.courseProfiles).toHaveLength(2);
  expect(main.primaryProfileId).toBe(main.viewedProfileId);
+});
+
+it('speichert Modulfilter und Wahlfächer im bearbeiteten Profil, ohne den aktiven Kurs zu wechseln', () => {
+  const twoCourses = addCourseProfile(configured, second);
+  const otherId = twoCourses.viewedProfileId!;
+  const viewingPrimary = returnToPrimaryProfile(twoCourses);
+  const secondarySelection = { apiSelection: { ...second.apiSelection!, selectedOptionalModules: ['Wahlfach A'] }, hiddenModules: ['Sekundärmodul'] };
+  const updated = saveCourseProfileModules(viewingPrimary, otherId, secondarySelection);
+  expect(updated.viewedProfileId).toBe(viewingPrimary.primaryProfileId);
+  expect(updated.apiSelection).toEqual(configured.apiSelection);
+  expect(updated.hiddenModules).toEqual(configured.hiddenModules);
+  expect(updated.courseProfiles!.find(profile => profile.id === otherId)).toMatchObject(secondarySelection);
+
+  const viewingOther = { ...updated, viewedProfileId: otherId };
+  const primarySelection = { apiSelection: { ...configured.apiSelection!, selectedOptionalModules: ['Wahlfach B'] }, hiddenModules: ['Hauptmodul'] };
+  const changedPrimary = withCourseProfiles(saveCourseProfileModules(viewingOther, viewingOther.primaryProfileId!, primarySelection));
+  expect(changedPrimary).toMatchObject({ ...primarySelection, viewedProfileId: otherId });
+  expect(changedPrimary.courseProfiles!.find(profile => profile.id === otherId)).toMatchObject(secondarySelection);
+  expect(saveCourseProfileModules(changedPrimary, 'unknown', primarySelection)).toBe(changedPrimary);
 });

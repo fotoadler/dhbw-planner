@@ -1,17 +1,22 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { SegmentedNavigation } from '../ui/SegmentedNavigation';
 
 type FeedMode = 'feed' | 'discover';
 
-export function FeedHomePager({ mode, onChange, feedRef, feed, discover, notice }: {
+const feedModes = [
+  { id: 'feed', label: 'Mein Feed' },
+  { id: 'discover', label: 'Entdecken' },
+] as const;
+
+export function FeedHomePager({ mode, onChange, feedRef, feed, discover, notice, iosNative }: {
   mode: FeedMode; onChange: (mode: FeedMode) => void;
   feedRef: (node: HTMLDivElement | null) => void;
-  feed: ReactNode; discover: ReactNode; notice?: ReactNode;
+  feed: ReactNode; discover: ReactNode; notice?: ReactNode; iosNative?: boolean;
 }) {
   const pager = useRef<HTMLDivElement>(null);
   const indicator = useRef<HTMLSpanElement>(null);
   const selected = useRef(mode);
   const requested = useRef<FeedMode | null>(null);
-  const tabs = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const node = pager.current;
@@ -24,8 +29,7 @@ export function FeedHomePager({ mode, onChange, feedRef, feed, discover, notice 
       const destination = requested.current ?? selected.current;
       const page = destination === 'discover' ? 1 : 0;
       node.scrollTo({ left: page * node.clientWidth, behavior: 'instant' });
-      pill.style.setProperty('--feed-page-offset', page.toString());
-      if (tabs.current) tabs.current.dataset.visiblePage = destination;
+      pill.style.setProperty('--segment-offset', page.toString());
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -51,20 +55,16 @@ export function FeedHomePager({ mode, onChange, feedRef, feed, discover, notice 
 
   return <>
     <div className="feed-home-tools">
-      <div ref={tabs} className="feed-mode" role="group" aria-label="Feed-Ansicht">
-        <span ref={indicator} className="feed-mode-indicator" aria-hidden="true" />
-        <button type="button" data-page="feed" aria-pressed={mode === 'feed'} onClick={() => onChange('feed')}>Mein Feed</button>
-        <button type="button" data-page="discover" aria-pressed={mode === 'discover'} onClick={() => onChange('discover')}>Entdecken</button>
-      </div>
+      <SegmentedNavigation label="Feed-Ansicht" items={feedModes} selected={mode}
+        indicatorRef={indicator} iosNative={iosNative ? 'feed' : undefined} onSelect={onChange} />
     </div>
     {notice}
     <div className="feed-home-pager" ref={pager} data-tab-scroll onPointerDown={() => { requested.current = null; }} onScroll={event => {
       const visible = event.currentTarget;
       if (!visible.clientWidth) return;
       const fraction = Math.max(0, Math.min(1, visible.scrollLeft / visible.clientWidth));
-      indicator.current?.style.setProperty('--feed-page-offset', fraction.toString());
+      indicator.current?.style.setProperty('--segment-offset', fraction.toString());
       const next = fraction >= 0.5 ? 'discover' : 'feed';
-      if (tabs.current) tabs.current.dataset.visiblePage = next;
       const target = requested.current;
       if (target) {
         if (Math.abs(visible.scrollLeft - (target === 'discover' ? visible.clientWidth : 0)) <= 1) {

@@ -91,7 +91,7 @@ function AccountPane({ page, layer, header, contents, back, dismiss, dismissLabe
   </div>;
 }
 
-export function SheetRow({ icon, title, subtitle, href, onClick }: { icon?: ReactNode; title: string; subtitle?: string; href?: string; onClick?: () => void }) {
+export function SheetRow({ icon, title, subtitle, href, onClick }: { icon?: ReactNode; title: ReactNode; subtitle?: string; href?: string; onClick?: () => void }) {
   const contents = <>
     {icon && <span className={styles.rowIcon}>{icon}</span>}
     <span className={styles.rowText}><strong>{title}</strong>{subtitle && <small>{subtitle}</small>}</span>

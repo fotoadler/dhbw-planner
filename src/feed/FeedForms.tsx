@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MultiFactorResolver } from 'firebase/auth';
 import { CAMPUS_NAMES, normalizeProfileHandle, POST_REPORT_REASONS, PROFILE_HANDLE_PATTERN, type Campus, type CampusSelection, type CourseChoice, type FeedCourse, type Photo, type Post, type Profile } from '../../functions/src/model';
 import { campusLabel, dateTime, eventInput, eventInstant, normalizeProfileWebsite } from './presentation';
@@ -10,6 +10,7 @@ import { CourseProofField, encodeCourseProof } from './CourseProofField';
 import { PushPreview } from './PushPreview';
 import { normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from '../../functions/src/pushPreview';
 import type { CampusFeedAccount } from './useCampusFeed';
+import { ChannelPhaseField } from './ChannelPhase';
 import { offerPasswordSave } from './nativeFeedAccount';
 import './courseTargets.css';
 import './feedFormFields.css';
@@ -71,6 +72,8 @@ export function ApplyForm({ account, initial, onDone, mode }: {
   account: CampusFeedAccount; initial?: Campus; onDone: () => void; mode?: 'profile' | 'courses';
 }) {
   const [campuses, setCampuses] = useState<CampusSelection>(initial ? [initial] : []);
+  const namingGuideId = useId();
+  const namingGuide = useRef<HTMLDetailsElement>(null);
   const [secretarySelected, setSecretary] = useState(false);
   const secretary = mode ? mode === 'courses' : secretarySelected;
   const [courses, setCourses] = useState<CourseChoice[]>([]);
@@ -85,6 +88,7 @@ export function ApplyForm({ account, initial, onDone, mode }: {
     if (secretary && !courses.length) { action.setError('Bitte wählen Sie mindestens einen Kurs aus, den Sie betreuen.'); return; }
     if (!secretary && !campuses.length) { action.setError('Wähle mindestens einen Standort aus.'); return; }
     const data = { name: named(form, 'name'), reason: named(form, 'reason'), campuses };
+    const phase = named(form, 'phase').toUpperCase();
     const email = named(form, 'email');
     const password = String(new FormData(form).get('password') ?? '');
     if (!data.name || !data.reason) { action.setError(secretary ? 'Bitte geben Sie Ihren Namen und eine Begründung an.' : 'Ergänze Kanalname und Begründung.'); return; }
@@ -94,7 +98,7 @@ export function ApplyForm({ account, initial, onDone, mode }: {
       const attachment = proofAvailable && proof ? await encodeCourseProof(proof) : undefined;
       if (secretary) await feedCall('applyCourses', { name: data.name, reason: data.reason, courses,
         proof: attachment });
-      else await feedCall('apply', { ...data, id: requestId.current, proof: attachment });
+      else await feedCall('apply', { ...data, id: requestId.current, phase: phase || undefined, proof: attachment });
       await account.refresh();
       if (owner && (!existing || !account.identity?.verified)) await account.sendVerification(owner.uid);
       onDone();
@@ -105,11 +109,23 @@ export function ApplyForm({ account, initial, onDone, mode }: {
       <input className="feed-switch" type="checkbox" role="switch" checked={secretary} onChange={event => setSecretary(event.target.checked)} />
     </label>}
     {secretary && <p>Wählen Sie die Kurse aus, die Sie im Sekretariat betreuen.</p>}
-    <label>{secretary ? 'Vor- und Nachname' : 'Kanalname'}
-      <input key={secretary ? 'secretary' : 'profile'} name="name" required maxLength={48}
-        defaultValue={secretary ? (account.viewer?.courseAuthorName ?? account.identity?.displayName ?? '') : ''}
-        autoComplete={secretary ? 'name' : 'organization'} />
-    </label>
+    {secretary ? <label>Vor- und Nachname
+      <input name="name" required maxLength={48} autoComplete="name"
+        defaultValue={account.viewer?.courseAuthorName ?? account.identity?.displayName ?? ''} />
+    </label> : <>
+      <div className="feed-channel-name">
+        <label>Kanalname
+          <input name="name" required maxLength={48} autoComplete="organization" aria-describedby={namingGuideId}
+            placeholder={'StuV ' + (campuses !== 'all' && campuses[0] ? CAMPUS_NAMES[campuses[0]] : 'Ravensburg')}
+            onFocus={() => { if (namingGuide.current) namingGuide.current.open = true; }} />
+        </label>
+        <details className="feed-naming-guide" ref={namingGuide}>
+          <summary>Standort im Kanalnamen angeben</summary>
+          <p id={namingGuideId}>Nenne den Standort im Kanalnamen, etwa „StuV Ravensburg“ oder „Volleyball Ravensburg“. Gilt der Kanal nur für eine Phase, trage den Buchstaben ins Phasenfeld ein. Er erscheint neben dem Namen.</p>
+        </details>
+      </div>
+      <ChannelPhaseField />
+    </>}
     {(!mode || !existing) && <label>Kontakt-E-Mail<input name="email" type="email" disabled={existing} required defaultValue={account.identity?.email ?? ''} autoComplete="email" maxLength={254} /></label>}
     {!existing && <label>Passwort<input name="password" type="password" minLength={8} autoComplete="new-password" required /></label>}
     {secretary ? <FeedCoursePicker initial={initial} value={courses} onChange={setCourses} />
@@ -410,7 +426,7 @@ export function ComposeForm({ formId, profiles, course, approvedCourses = [], au
       </small>}
     </div>
       : profiles.length > 1 && !existing ? <label>Posten als<select value={destination} onChange={event => setDestination(event.target.value)}>
-          {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.handle && ' · @' + profile.handle}</option>)}
+          {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}{profile.phase && ' · Phase ' + profile.phase}{profile.handle && ' · @' + profile.handle}</option>)}
         </select></label>
       : own && <div className="feed-author"><ProfileAvatar name={own.name} photo={own.avatar} /><span><strong>{own.name}</strong><small>{own.handle ? '@' + own.handle : 'Öffentlicher Beitrag'}</small></span></div>}
     <label>Beitrag<textarea name="text" rows={4} maxLength={1000} required

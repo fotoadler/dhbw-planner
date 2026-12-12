@@ -1,6 +1,10 @@
 package de.dhbw.capacitor.embeddedmail;
 
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.view.ContextThemeWrapper;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -10,15 +14,29 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 
 import androidx.coordinatorlayout.widget.CoordinatorLayout;
+import androidx.core.graphics.ColorUtils;
 import androidx.core.view.ViewCompat;
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 
 @CapacitorPlugin(name = "EmbeddedMail")
 public class EmbeddedMailPlugin extends Plugin {
@@ -43,7 +61,20 @@ public class EmbeddedMailPlugin extends Plugin {
         + "return r * 65536 + g * 256 + b;"
         + "})()";
 
+    private static final int DARK_BACKGROUND = 0xff131313;
+    private static final Set<String> OWA_ORIGINS = new HashSet<>(Arrays.asList(
+        "https://webmail1.dhbw-ravensburg.de", "https://webmail.dhbw-ravensburg.de"
+    ));
+    private static final String[] NAVIGATION_DESTINATIONS = {"inbox", "calendar", "people"};
+    private static final String[] NAVIGATION_LABELS = {"Postfach", "Kalender", "Kontakte"};
+    private static final int NAVIGATION_HEIGHT_DP = 54;
+    private RadioGroup navigation;
+    private String navigationDestination;
+    private boolean edgeContent;
+    private int lastBottomOverlay = -1;
+    private String darkOwaScript;
     private WebView mailWebView;
+    private boolean dark;
     private boolean extendsBackground;
     private boolean presentationActive;
     private boolean pageReady;
@@ -86,9 +117,20 @@ public class EmbeddedMailPlugin extends Plugin {
             appearanceRequest++;
             publishBackground(null);
 
-            if (mailWebView == null) {
-                mailWebView = createWebView();
+            boolean requestedDark = Boolean.TRUE.equals(call.getBoolean("dark", false));
+            if (mailWebView != null && dark != requestedDark) {
+                if (mailWebView.getParent() instanceof ViewGroup parent) parent.removeView(mailWebView);
+                mailWebView.removeCallbacks(revealTimeout);
+                mailWebView.destroy();
+                mailWebView = null;
             }
+            dark = requestedDark;
+            navigationDestination = null;
+            setEdgeContent(false);
+            lastBottomOverlay = -1;
+            if (mailWebView == null) mailWebView = createWebView();
+            if (navigation != null && navigation.getParent() instanceof ViewGroup parent) parent.removeView(navigation);
+            navigation = isRavensburgOwa(rawUrl) ? createNavigation() : null;
 
             if (mailWebView.getParent() != host) {
                 if (mailWebView.getParent() instanceof ViewGroup) {
@@ -99,6 +141,8 @@ public class EmbeddedMailPlugin extends Plugin {
                 ));
             }
 
+            if (navigation != null) host.addView(navigation, navigationLayout(0));
+
             // Rotation, Split-Screen oder eine eingeblendete Tastatur ändern die
             // Insets, ohne die WebView neu zu öffnen. positionWebView() bricht bei
             // unveränderten Rändern ab und löst deshalb keine Layout-Schleife aus.
@@ -107,10 +151,12 @@ public class EmbeddedMailPlugin extends Plugin {
 
             positionWebView(host);
             mailWebView.bringToFront();
+            if (navigation != null) navigation.bringToFront();
 
             // Bis zum ersten Zeichnen bliebe die WebView weiß und würde den
             // Ladehinweis der App verdecken — sie bleibt deshalb unsichtbar.
             hideWebView();
+            updateAlgorithmicDarkening(mailWebView, rawUrl);
             mailWebView.loadUrl(rawUrl);
             call.resolve();
         });
@@ -162,6 +208,11 @@ public class EmbeddedMailPlugin extends Plugin {
                     host.removeView(mailWebView);
                 }
             }
+            if (navigation != null && navigation.getParent() instanceof ViewGroup parent) parent.removeView(navigation);
+            navigation = null;
+            navigationDestination = null;
+            setEdgeContent(false);
+            lastBottomOverlay = -1;
             // WebView schreibt Cookies asynchron. Android dokumentiert flush()
             // als explizite Sicherung in den persistenten Cookie-Speicher.
             flushCookies();
@@ -216,20 +267,140 @@ public class EmbeddedMailPlugin extends Plugin {
         mailWebView.setVisibility(pageReady && (presentationActive || presentationFraction < 1) ? View.VISIBLE : View.INVISIBLE);
         mailWebView.setImportantForAccessibility(presentationActive
             ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (navigation != null) {
+            boolean visible = mailWebView.getVisibility() == View.VISIBLE && navigationDestination != null;
+            navigation.setTranslationX(mailWebView.getTranslationX());
+            navigation.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+            navigation.setImportantForAccessibility(presentationActive
+                ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            for (int i = 0; i < navigation.getChildCount(); i++) navigation.getChildAt(i).setEnabled(presentationActive);
+        }
+    }
+
+    private RadioGroup createNavigation() {
+        RadioGroup group = new RadioGroup(getContext());
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        group.setGravity(Gravity.CENTER_VERTICAL);
+        group.setPadding(dpToPx(16), dpToPx(7), dpToPx(16), dpToPx(7));
+        group.setBackgroundColor(dark ? DARK_BACKGROUND : Color.WHITE);
+        group.setVisibility(View.INVISIBLE);
+        for (int i = 0; i < NAVIGATION_DESTINATIONS.length; i++) {
+            String destination = NAVIGATION_DESTINATIONS[i];
+            RadioButton button = new RadioButton(getContext());
+            button.setId(View.generateViewId());
+            button.setText(NAVIGATION_LABELS[i]);
+            button.setSingleLine(true);
+            button.setTextSize(14);
+            button.setButtonDrawable(null);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(0, 0, 0, 0);
+            group.addView(button, new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            button.setOnClickListener(ignored -> {
+                if (presentationActive && navigationDestination != null && mailWebView != null
+                    && isRavensburgOwa(mailWebView.getUrl())) {
+                    mailWebView.evaluateJavascript("window.dhbwOwaNavigation?.select('" + destination + "')", null);
+                }
+            });
+        }
+        return group;
+    }
+
+    private void setNavigation(String destination, boolean edge) {
+        boolean fillsViewport = destination != null && edge && extendsBackground && bottomInsetDp == 0;
+        if (navigation == null || (Objects.equals(navigationDestination, destination) && edgeContent == fillsViewport)) return;
+        navigationDestination = destination;
+        setEdgeContent(fillsViewport);
+        if (destination == null) lastBottomOverlay = -1;
+        for (int i = 0; i < NAVIGATION_DESTINATIONS.length; i++) {
+            RadioButton button = (RadioButton) navigation.getChildAt(i);
+            boolean selected = NAVIGATION_DESTINATIONS[i].equals(destination);
+            button.setChecked(selected);
+            button.setTextColor(dark ? 0xfff1f3f7 : 0xff182431);
+            GradientDrawable background = new GradientDrawable();
+            background.setCornerRadius(dpToPx(11));
+            background.setColor(selected ? (dark ? 0xff36465a : 0xffdbe7f6) : (dark ? 0xff202a37 : 0xffedf1f6));
+            button.setBackground(background);
+        }
+        if (mailWebView.getParent() instanceof ViewGroup host) positionWebView(host);
+        applyPresentation();
+    }
+
+    private void setEdgeContent(boolean enabled) {
+        if (edgeContent == enabled) return;
+        edgeContent = enabled;
+        if (getActivity() instanceof EmbeddedMailAppearance appearance) appearance.onEmbeddedMailEdgeChanged(enabled);
+    }
+
+    private void publishBottomOverlay() {
+        if (navigationDestination == null) return;
+        int pixels = edgeContent && getActivity() instanceof EmbeddedMailAppearance appearance
+            ? appearance.getEmbeddedMailBottomOverlayPx() : 0;
+        int overlay = Math.round(pixels / getContext().getResources().getDisplayMetrics().density);
+        if (overlay == lastBottomOverlay) return;
+        lastBottomOverlay = overlay;
+        mailWebView.evaluateJavascript("window.dhbwOwaNavigation?.setBottomOverlay(" + overlay + ")", null);
     }
 
     private void readPageBackground(WebView view, String url) {
         if (!presentationActive || !extendsBackground || view.getParent() == null || url == null || !url.equals(view.getUrl())) return;
         int request = ++appearanceRequest;
+        if (darkOwaScript != null && isRavensburgOwa(url)) {
+            publishBackground(DARK_BACKGROUND);
+            return;
+        }
         view.evaluateJavascript(PAGE_BACKGROUND, value -> {
             if (request != appearanceRequest || !url.equals(view.getUrl()) || "null".equals(value)) return;
             try {
-                int rgb = Integer.parseInt(value);
-                publishBackground(0xff000000 | rgb);
+                int color = 0xff000000 | Integer.parseInt(value);
+                // Content darkening is applied after CSS color values are calculated.
+                publishBackground(dark && ColorUtils.calculateLuminance(color) > 0.179 ? DARK_BACKGROUND : color);
             } catch (NumberFormatException ignored) {
                 // The page may have navigated before JavaScript ran.
             }
         });
+    }
+
+    private static boolean isRavensburgOwa(String url) {
+        if (url == null) return false;
+        Uri page = Uri.parse(url);
+        return (page.getPort() == -1 || page.getPort() == 443)
+            && OWA_ORIGINS.contains(page.getScheme() + "://" + page.getHost());
+    }
+
+    private void finishPage(WebView view, String url) {
+        if (view != mailWebView || !Objects.equals(url, view.getUrl())) return;
+        if (darkOwaScript != null && isRavensburgOwa(url)
+            && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            view.evaluateJavascript(darkOwaScript, ignored -> {
+                if (view != mailWebView || !url.equals(view.getUrl())) return;
+                readPageBackground(view, url);
+                revealWebView();
+            });
+            return;
+        }
+        readPageBackground(view, url);
+        revealWebView();
+    }
+
+    private String loadScript(String name) {
+        try (var stream = getContext().getAssets().open(name);
+             var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
+            var source = new StringBuilder();
+            char[] buffer = new char[2048];
+            int count;
+            while ((count = reader.read(buffer)) != -1) source.append(buffer, 0, count);
+            return source.toString();
+        } catch (IOException error) {
+            android.util.Log.e("EmbeddedMail", "Cannot load embedded Outlook resource: " + name, error);
+            return null;
+        }
+    }
+
+    private void updateAlgorithmicDarkening(WebView view, String url) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            boolean ownDarkening = darkOwaScript != null && isRavensburgOwa(url);
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(view.getSettings(), dark && !ownDarkening);
+        }
     }
 
     private void publishBackground(Integer color) {
@@ -239,13 +410,14 @@ public class EmbeddedMailPlugin extends Plugin {
     }
 
     private WebView createWebView() {
-        WebView view = new WebView(getContext()) {
+        int theme = dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar;
+        WebView view = new WebView(new ContextThemeWrapper(getContext(), theme)) {
             @Override
             public boolean dispatchTouchEvent(android.view.MotionEvent event) {
                 return presentationActive && super.dispatchTouchEvent(event);
             }
         };
-        view.setBackgroundColor(Color.WHITE);
+        view.setBackgroundColor(dark ? DARK_BACKGROUND : Color.WHITE);
         view.setVisibility(View.INVISIBLE);
         view.setWebViewClient(new WebViewClient() {
             @Override
@@ -258,6 +430,12 @@ public class EmbeddedMailPlugin extends Plugin {
                 return false;
             }
 
+            @Override
+            public void onPageStarted(WebView webView, String url, android.graphics.Bitmap favicon) {
+                if (webView == mailWebView) setNavigation(null, false);
+                updateAlgorithmicDarkening(webView, url);
+            }
+
             // Bewusst onPageFinished statt onPageCommitVisible: Letzteres meldet
             // schon den ersten Frame, und der ist bei den Webmail-Anmeldeseiten
             // noch leer — die WebView wurde dadurch weiß sichtbar, also genau der
@@ -265,8 +443,7 @@ public class EmbeddedMailPlugin extends Plugin {
             // Zeitgrenze sind Rückfallebenen, damit nichts unsichtbar hängt.
             @Override
             public void onPageFinished(WebView webView, String url) {
-                readPageBackground(webView, url);
-                revealWebView();
+                finishPage(webView, url);
             }
 
             @Override
@@ -282,6 +459,26 @@ public class EmbeddedMailPlugin extends Plugin {
 
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
+        darkOwaScript = dark ? loadScript("owa-dark.js") : null;
+        if (darkOwaScript != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view, darkOwaScript, OWA_ORIGINS);
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+            && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            String navigationScript = loadScript("owa-navigation.js");
+            if (navigationScript != null) {
+                WebViewCompat.addWebMessageListener(view, "PlannerOwaNavigation", OWA_ORIGINS,
+                    (source, message, origin, mainFrame, reply) -> {
+                        if (source != mailWebView || !mainFrame || !isRavensburgOwa(origin.toString())
+                            || !isRavensburgOwa(source.getUrl())) return;
+                        String destination = message.getData();
+                        boolean edge = destination != null && destination.endsWith(":edge");
+                        String area = edge ? destination.substring(0, destination.length() - 5) : destination;
+                        setNavigation(Arrays.asList(NAVIGATION_DESTINATIONS).contains(area) ? area : null, edge);
+                    });
+                WebViewCompat.addDocumentStartJavaScript(view, navigationScript, OWA_ORIGINS);
+            }
+        }
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         // Wie ein mobiler Browser den Viewport der Mailseite berücksichtigen.
@@ -343,7 +540,14 @@ public class EmbeddedMailPlugin extends Plugin {
         int gapBelowHost = Math.max(0, host.getRootView().getHeight() - (hostPosition[1] + host.getHeight()));
 
         int topMargin = Math.max(0, statusInset - gapAboveHost);
-        int bottomMargin = dpToPx(bottomInsetDp) + Math.max(0, navigationInset - gapBelowHost);
+        if (navigation != null) {
+            if (navigation.getLayoutParams() instanceof CoordinatorLayout.LayoutParams params && params.topMargin != topMargin) {
+                navigation.setLayoutParams(navigationLayout(topMargin));
+            }
+            if (navigationDestination != null) topMargin += dpToPx(NAVIGATION_HEIGHT_DP);
+        }
+        int bottomMargin = edgeContent ? 0 : dpToPx(bottomInsetDp) + Math.max(0, navigationInset - gapBelowHost);
+        publishBottomOverlay();
 
         ViewGroup.LayoutParams current = mailWebView.getLayoutParams();
         if (current instanceof CoordinatorLayout.LayoutParams) {
@@ -358,6 +562,15 @@ public class EmbeddedMailPlugin extends Plugin {
         params.topMargin = topMargin;
         params.bottomMargin = bottomMargin;
         mailWebView.setLayoutParams(params);
+    }
+
+    private CoordinatorLayout.LayoutParams navigationLayout(int topMargin) {
+        CoordinatorLayout.LayoutParams params = new CoordinatorLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(NAVIGATION_HEIGHT_DP)
+        );
+        params.gravity = Gravity.TOP;
+        params.topMargin = topMargin;
+        return params;
     }
 
     private int dpToPx(int dp) {

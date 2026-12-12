@@ -33,4 +33,5 @@ repositories {
 
 dependencies {
     implementation project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:${rootProject.findProperty('androidxAppCompatVersion') ?: '1.7.0'}"
 }

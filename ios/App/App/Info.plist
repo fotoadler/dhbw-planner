@@ -32,6 +32,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Mit Face ID kannst du den Zugriff auf Dualis in der App schützen.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>DHBW Planner synchronisiert deinen Stundenplan in einem eigenen Kalender und lässt persönliche Termine unverändert.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

@@ -2,6 +2,21 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.6.3
+
+- Drei Schriftgrößen in den App-Einstellungen. Standard bleibt bei der bisherigen Größe, unabhängig von der Systemschrift.
+- Dualis meldet sich nach vorübergehenden Verbindungsfehlern zuverlässiger erneut an.
+- Module und Wahlkurse lassen sich in den Einstellungen direkt beim jeweiligen Kurs bearbeiten. Auf iOS führt ein einzelner Zurück-Pfeil zurück.
+
+## 1.6.2
+
+- Kursprofile und ausgeblendete Module sind im Kalender direkt erreichbar. Leere Wochenendspalten entfallen und der heutige Tag wird weiterhin angezeigt. Tagesdetails und das Aktionsmenü öffnen sich, ohne dass der Kalender springt.
+- Die Einstellungen zeigen dieselben Kursprofile wie der Kalender und lassen den angezeigten Kurs direkt wechseln.
+- Termine lassen sich per langem Druck als Prüfung oder ausgefallen markieren. Die App erkennt weitere Prüfungsformen und unterscheidet ganztägiges Selbststudium von Abgabefristen. Online-Termine lassen sich farblich hervorheben.
+- Das Ravensburger Webmail folgt dem hellen und dunklen App-Design. Postfach, Kalender und Kontakte haben eine feste Auswahl. Beim Verfassen bleiben die Outlook-Bedienelemente erreichbar.
+- Dualis speichert Zugangsdaten über den geschützten Gerätespeicher und lässt sich optional mit der Gerätesperre schützen. Bei aktivem Schutz startet die Authentifizierung beim Öffnen des Tabs automatisch.
+- Einheitlichere Unter-Navigation und Position des Einstellungszahnrads. Auf iOS verwenden Kalender, Feed und Dualis native Segment-Umschalter. Der Campus-Feed verwendet die Hintergrundfarbe des Planners.
+
 ## Webportal - 2026-12-12
 
 - Plattform-Admins können auch bei Kanälen mit offener Einrichtung Bearbeiter hinzufügen, ihre Rollen ändern und den Zugang entziehen.

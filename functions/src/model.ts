@@ -31,6 +31,7 @@ export interface Profile {
   avatar?: Photo | null;
   handle?: string;
   platform?: boolean;
+  phase?: string;
   newAt?: number;
 }
 
@@ -39,6 +40,7 @@ export interface Application {
   name: string;
   campuses: CampusSelection;
   reason: string;
+  phase?: string;
   email: string;
   status: ProfileStatus;
   comment?: string;
@@ -214,13 +216,42 @@ export interface AccountDirectoryPage {
 }
 
 export type ChannelRole = Exclude<ProfileRole, 'owner'>;
+export type PublisherTarget = { kind: 'profile'; id: string } | { kind: 'course'; key: string };
+
+export interface PublishingMember extends ProfileMember {
+  unavailable?: 'disabled' | 'unverified' | 'missing';
+}
+
+export interface PublishingMembersPage {
+  owner: PublishingMember | null;
+  list: PublishingMember[];
+  after: string | null;
+}
+
 export interface ChannelLabel {
   id: string;
   name: string;
   handle?: string;
 }
 
-export type PublicProfileDirectoryEntry = Pick<Profile, 'id' | 'name' | 'handle' | 'campuses' | 'avatar' | 'platform'>;
+export type PublicProfileDirectoryEntry = Pick<Profile, 'id' | 'name' | 'handle' | 'campuses' | 'avatar' | 'platform' | 'phase'>;
+
+export interface PlatformChannel {
+  profile: PublicProfileDirectoryEntry;
+  setupRequired: boolean;
+  hidden: boolean;
+  archive?: ChannelArchive;
+}
+
+export interface ChannelArchive {
+  archivedAt: number;
+  deleteAfter: number;
+}
+
+export interface PlatformCourses {
+  courses: FeedCourse[];
+  catalogAvailable: boolean;
+}
 
 export interface AccountChannelRole {
   channel: ChannelLabel;

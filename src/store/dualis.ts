@@ -78,14 +78,11 @@ export async function saveDualisPrefs(prefs: DualisPrefs): Promise<void> {
 }
 
 export async function loadStoredDualisCredentials(): Promise<StoredDualisCredentials | null> {
-  try {
-    const { value } = await SecureStorage.get({ key: DUALIS_CREDENTIALS_KEY });
-    return parseStoredDualisCredentials(value);
-  } catch {
-    // Im Browser gibt es absichtlich keinen Passwort-Fallback. Die App kann
-    // dort weiterhin normal manuell angemeldet werden.
-    return null;
-  }
+  if (!isSecureStorageAvailable()) return null;
+  const { value } = await SecureStorage.get({ key: DUALIS_CREDENTIALS_KEY });
+  const credentials = parseStoredDualisCredentials(value);
+  if (value && !credentials) throw new Error('Invalid stored Dualis credentials');
+  return credentials;
 }
 
 export async function saveStoredDualisCredentials(credentials: StoredDualisCredentials): Promise<boolean> {

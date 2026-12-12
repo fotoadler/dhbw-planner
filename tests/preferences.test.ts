@@ -85,3 +85,11 @@ it('bewahrt Zusatzquellen, Modulauswahl und Einführungstatus beim Laden des Hau
   expect(settings.courseProfiles?.find(p=>p.id===settings.primaryProfileId)?.apiSelection).toEqual(settings.apiSelection);
   expect(settings.hiddenModules).toEqual(['Befreiung']);
 });
+
+it.each([
+  [undefined, 'standard'], ['unexpected', 'standard'],
+  ['standard', 'standard'], ['large', 'large'], ['extra-large', 'extra-large'],
+])('lädt die Schriftgröße %s als %s', async (textSize, expected) => {
+  preferencesGet.mockResolvedValue({ value: JSON.stringify({ version: 4, data: { textSize } }) });
+  await expect(loadSettings()).resolves.toMatchObject({ textSize: expected });
+});

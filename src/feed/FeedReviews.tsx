@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { Application } from '../../functions/src/model';
 import { feedCall } from './client';
 import { ProofDownload, saveProof } from './CourseProofField';
+import { ChannelPhase } from './ChannelPhase';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { LoadState } from './LoadState';
 import { campusLabel } from './presentation';
@@ -22,7 +23,7 @@ function ReviewCard({ application, onDone }: { application: Application; onDone:
   const decide = (approved: boolean) => void action.perform(async () => {
     await feedCall('review', { id: application.id, approved, comment }); onDone();
   });
-  return <div className="feed-panel feed-form"><h3>{application.name}</h3><small>{application.email} · {campusLabel(application.campuses)}</small>
+  return <div className="feed-panel feed-form"><h3>{application.name}<ChannelPhase phase={application.phase} /></h3><small>{application.email} · {campusLabel(application.campuses)}</small>
     <p>{application.reason}</p>
     {application.proof && <ProofDownload name={application.proof.name} disabled={action.busy} onDownload={() => void action.perform(async () => {
       saveProof(await feedCall('downloadProfileProof', { id: application.id }));

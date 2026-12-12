@@ -89,6 +89,27 @@ const KEINE_PRUEFUNGEN = [
 ];
 
 describe('isExamTitle', () => {
+  it.each([
+    'Antwort-Wahl-Verfahren Software-Projektmanagement   (60 min.)',
+    'Abgabe Programmentwurf Informatik über Moodle',
+    'Präsentation PA II',
+    'PA2-Präsentation',
+    'Präsentation der Projektarbeit II',
+    'Written Examination - International Business',
+  ])('erkennt die ausgeschriebene Prüfungsform %s', title => {
+    expect(isExamTitle(title)).toBe(true);
+  });
+
+  it.each([
+    'Probelauf Antwort-Wahl-Verfahren Elektrische Antriebe',
+    'Programmentwurf Simulationstechnik Fragestunde',
+    'Programmentwurf',
+    'Präsentation',
+    'Informationsveranstaltung Präsentation PA II',
+  ])('lässt den unspezifischen oder vorbereitenden Termin %s unverändert', title => {
+    expect(isExamTitle(title)).toBe(false);
+  });
+
   it.each(ECHTE_PRUEFUNGEN)('erkennt %s als Prüfung', (title) => {
     expect(isExamTitle(title)).toBe(true);
   });

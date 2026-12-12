@@ -43,6 +43,7 @@ public class MainActivity extends BridgeActivity implements EmbeddedMailAppearan
         configureEdgeToEdge();
         syncSystemBars(getResources().getConfiguration());
         WebView content = webView();
+        usePlannerTextSizing(content);
         if (content != null && content.getParent() instanceof CoordinatorLayout) {
             plannerChrome = new PlannerChrome(this, content);
         }
@@ -52,6 +53,7 @@ public class MainActivity extends BridgeActivity implements EmbeddedMailAppearan
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        usePlannerTextSizing(webView());
         syncSystemBars(newConfig);
         if (plannerChrome != null) plannerChrome.refreshConfiguration();
         scheduleSafeAreaPublish();
@@ -99,6 +101,16 @@ public class MainActivity extends BridgeActivity implements EmbeddedMailAppearan
     @Override
     public void onEmbeddedMailBackgroundChanged(Integer color) {
         if (plannerChrome != null) plannerChrome.setMailPageColor(color);
+    }
+
+    @Override
+    public void onEmbeddedMailEdgeChanged(boolean enabled) {
+        if (plannerChrome != null) plannerChrome.setMailEdge(enabled);
+    }
+
+    @Override
+    public int getEmbeddedMailBottomOverlayPx() {
+        return plannerChrome == null ? 0 : plannerChrome.getMailBottomOverlayPx();
     }
 
     boolean renderPlannerUI(JSONObject model, BiConsumer<String, Object> action) {
@@ -179,6 +191,11 @@ public class MainActivity extends BridgeActivity implements EmbeddedMailAppearan
                 right / density
         );
         webView.evaluateJavascript(script, null);
+    }
+
+    private void usePlannerTextSizing(WebView webView) {
+        // The Planner applies the selected text size in its stylesheet.
+        if (webView != null) webView.getSettings().setTextZoom(100);
     }
 
     private WebView webView() {

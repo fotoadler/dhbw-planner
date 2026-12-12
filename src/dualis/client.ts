@@ -5,6 +5,7 @@ import {
   extractRedirectUrl,
   extractRefreshUrl,
   isTimeoutOrAccessDenied,
+  isInvalidDualisLogin,
   parseDocumentList,
   parseExams,
   parseMainPageUrls,
@@ -39,7 +40,7 @@ const MAX_PDF_BASE64_LENGTH = Math.ceil(20 * 1024 * 1024 / 3) * 4;
 export class DualisError extends Error {
   constructor(
     message: string,
-    readonly reason: 'network' | 'login-failed' | 'missing-url' | 'parse-failed' | 'document-failed',
+    readonly reason: 'network' | 'invalid-credentials' | 'login-failed' | 'missing-url' | 'parse-failed' | 'document-failed',
   ) {
     super(message);
   }
@@ -133,6 +134,10 @@ export class DualisClient {
       platform: '',
     });
 
+    this.ensureSession(generation);
+    if (isInvalidDualisLogin(loginResponse.data)) {
+      throw new DualisError('Benutzername oder Passwort ist falsch.', 'invalid-credentials');
+    }
     if (loginResponse.status !== 200) {
       throw new DualisError('Dualis hat den Login abgelehnt.', 'login-failed');
     }
@@ -159,7 +164,11 @@ export class DualisClient {
         throw new DualisError('Dualis hat eine unerwartete Anmeldeseite geliefert.', 'login-failed');
       }
       const page = await this.request('GET', redirectUrl);
+      this.ensureSession(generation);
       const pageUrl: string = page.url ?? redirectUrl;
+      if (isInvalidDualisLogin(page.data)) {
+        throw new DualisError('Benutzername oder Passwort ist falsch.', 'invalid-credentials');
+      }
       if (page.status !== 200 || isTimeoutOrAccessDenied(page.data)) {
         throw new DualisError(`Anmeldung abgelehnt. ${siteConfigurationFor(this.site).dualis.description}`, 'login-failed');
       }

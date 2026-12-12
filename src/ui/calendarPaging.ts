@@ -1,14 +1,14 @@
 import { addDaysYmd, mondayOfYmd, parseYmdKey, ymdKey } from '../lib/berlinTime';
 import type { CalendarView } from './backNavigation';
 import { monthWeekKeys, shiftMonth } from './monthLayout';
-import { isCurrentWeekendWeek, isWeekendDay } from './weekLayout';
+import { isPlanDay } from './weekLayout';
 
 export function adjacentPlanDay(day: string, step: 1 | -1, today: string, scheduledDays: Set<string>) {
   let next = parseYmdKey(day);
   do {
     next = addDaysYmd(next, step);
     day = ymdKey(next);
-  } while (isWeekendDay(day) && !isCurrentWeekendWeek(day, today) && !scheduledDays.has(day));
+  } while (!isPlanDay(day, today, scheduledDays));
   return day;
 }
 

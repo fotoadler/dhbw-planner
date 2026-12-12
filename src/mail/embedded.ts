@@ -5,9 +5,10 @@ export function isEmbeddedMailAvailable(): boolean {
   return Capacitor.isNativePlatform();
 }
 
-export function openEmbeddedMail(url: string, nativeNavigation = false): Promise<void> {
+export function openEmbeddedMail(url: string, nativeNavigation = false, dark = false): Promise<void> {
   return EmbeddedMail.open({
     url,
+    dark,
     bottomInset: nativeNavigation ? 0 : 58,
     extendsBackground: nativeNavigation,
   });

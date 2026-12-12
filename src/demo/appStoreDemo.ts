@@ -83,6 +83,7 @@ export const APP_STORE_DEMO_SETTINGS: AppSettings = {
   hiddenModules: [],
   calendarHourHeight: 64,
   themeMode: 'auto',
+  textSize: 'standard',
   defaultCalendarView: 'day',
   calendarSyncEnabled: false,
 };

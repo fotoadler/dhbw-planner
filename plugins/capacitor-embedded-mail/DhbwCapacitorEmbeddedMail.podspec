@@ -8,6 +8,7 @@ Pod::Spec.new do |s|
   s.author = 'fotoadler'
   s.source = { :path => '.' }
   s.source_files = 'ios/Sources/EmbeddedMailPlugin/**/*.{swift,h,m,c,cc,mm,cpp}'
+  s.resource_bundles = { 'DhbwEmbeddedMailAssets' => ['assets/*.js'] }
   s.ios.deployment_target = '15.0'
   s.dependency 'Capacitor'
   s.frameworks = 'WebKit'

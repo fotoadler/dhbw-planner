@@ -66,4 +66,7 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-apply plugin: 'com.google.gms.google-services'
+// Store builds supply the local Firebase configuration. Public CI can build the client without it.
+if (file('google-services.json').isFile()) {
+    apply plugin: 'com.google.gms.google-services'
+}

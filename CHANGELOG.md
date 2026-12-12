@@ -2,6 +2,11 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## Webportal - 2026-12-12
+
+- Plattform-Admins können auch bei Kanälen mit offener Einrichtung Bearbeiter hinzufügen, ihre Rollen ändern und den Zugang entziehen.
+- Die Kanallöschung wird durch Eingabe des Kanalnamens bestätigt. Der Kanal wird sofort ausgeblendet und bleibt 30 Tage im Kanalarchiv wiederherstellbar. Nach Fristablauf werden die zugehörigen Kanaldaten automatisch gelöscht.
+
 ## 1.6.1 (Android)
 
 - Webmail für Ravensburg und Friedrichshafen korrigiert.

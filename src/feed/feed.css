@@ -94,11 +94,6 @@
 .feed-author small { display: block; line-height: 1.2; }
 .feed-name { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; line-height: 1.2; }
 .feed-name strong { min-width: 0; }
-.feed-verified {
-  width: 13px; height: 13px; display: inline-flex; align-items: center; justify-content: center;
-  flex: none; color: var(--ink-3);
-}
-.feed-verified svg { width: 12px; height: 12px; }
 .feed-avatar {
   width: 37px;
   height: 37px;
@@ -324,14 +319,51 @@
 }
 .feed-discovery-link svg { flex: none; width: 17px; height: 17px; color: var(--ink-2); }
 .feed-discovery-notice .feed-icon { background: transparent; color: var(--ink-2); }
-.feed-new-badge {
+.feed-profile-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.feed-profile-badges {
+  display: inline-flex;
   flex: none;
-  padding: 2px 5px;
-  border-radius: 5px;
-  background: color-mix(in srgb, #75a38f 19%, var(--bg));
+  align-items: center;
+  gap: 6px;
+}
+.feed-profile-badges .feed-phase, .feed-new-badge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.8em;
+  min-block-size: 1.8em;
+  margin: 0;
+  padding-inline: .45em;
+  border: 0;
+  border-radius: .5em;
+  background: var(--feed-fill);
   color: var(--ink-2);
-  font-size: 0.625rem;
+  font-size: .6875rem;
   font-weight: 700;
+  line-height: 1;
+}
+.feed-new-badge { background: color-mix(in srgb, #75a38f 19%, var(--bg)); }
+
+.feed-profile-channel {
+  container-type: inline-size;
+  padding-block: 2px;
+  min-width: 0;
+}
+.feed-profile-channel .feed-avatar { width: 32px; height: 32px; }
+@container (max-width: 23rem) {
+  .feed-profile-channel .feed-follow { padding-inline: 5px; }
+  .feed-profile-channel .feed-profile-badges { gap: 3px; }
+}
+@container (max-width: 18rem) {
+  .feed-profile-channel .feed-author { gap: 4px; }
+  .feed-profile-channel .feed-profile-subscription { gap: 0; }
+  .feed-profile-channel .feed-profile-badges { font-size: 11px; }
+  .feed-profile-channel .feed-profile-badges > span { font-size: inherit; }
 }
 
 .feed-profile-subscription {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { POST_REPORT_REASONS, type ModerationEntry, type ModerationPage } from '../../functions/src/model';
+import { POST_REPORT_REASONS, type ModerationEntry, type ModerationPage } from './shared/model';
 import { FeedGallery } from './FeedCards';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { LoadState } from './LoadState';

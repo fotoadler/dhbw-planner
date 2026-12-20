@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MultiFactorResolver } from 'firebase/auth';
-import { POST_REPORT_REASONS, type SafetyTarget } from '../../functions/src/model';
+import { POST_REPORT_REASONS, type SafetyTarget } from './shared/model';
 import { FEEDBACK_EMAIL } from '../lib/projectLinks';
 import { feedCall } from './client';
 import { FeedMessage, useFeedAction } from './FeedForms';

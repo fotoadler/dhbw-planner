@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPushPreview, normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from '../functions/src/pushPreview';
+import { buildPushPreview, normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from '../src/feed/shared/pushPreview';
 
 const author = { name: 'Feed-Testprofil' };
 const draft = { kind: 'text', title: '', text: 'Heute ist Spieleabend.' } as const;

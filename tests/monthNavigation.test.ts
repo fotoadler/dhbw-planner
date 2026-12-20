@@ -54,7 +54,7 @@ vi.mock('../src/feed/useCampusFeed', () => ({
     viewer: { follows: ['example-channel'] },
   }),
 }));
-vi.mock('../src/feed/useUsageReporting', () => ({ usageAvailable: true, useUsageReporting: feed.report }));
+vi.mock('../src/feed/useUsageReporting', () => ({ useUsageReporting: feed.report }));
 vi.mock('../src/ui/useDualis', () => ({ useDualis: () => ({
   loginState: 'logged-out', isReviewDemo: false,
   prefs: { username: '', rememberUsername: false, rememberCredentials: false },

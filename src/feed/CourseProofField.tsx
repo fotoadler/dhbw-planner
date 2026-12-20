@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { COURSE_PROOF_MAX_BYTES, type CourseProof } from '../../functions/src/model';
+import { COURSE_PROOF_MAX_BYTES, type CourseProof } from './shared/model';
 import { FeedIcon } from './FeedCards';
 
 export function CourseProofField({ available, file, onChange }: {

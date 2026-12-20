@@ -10,8 +10,7 @@
  * Sobald ein Listener registriert ist, übergibt Capacitor die Entscheidung
  * vollständig an JS. `handler` baut deshalb den UI-Zustand eine Ebene ab und
  * meldet mit `true`, dass der Druck verarbeitet wurde. Bei `false` ist die
- * oberste Ebene erreicht und die App wird beendet — das entspricht dem
- * Android-Standardverhalten.
+ * oberste Ebene erreicht. Android legt den Task dann in den Hintergrund.
  */
 
 import { useEffect, useRef } from 'react';
@@ -27,7 +26,7 @@ export function useBackButton(handler: () => boolean): void {
   useEffect(() => {
     const listener = CapApp.addListener('backButton', () => {
       if (handlerRef.current()) return;
-      void CapApp.exitApp();
+      void CapApp.minimizeApp();
     });
     return () => {
       void listener.then((l) => l.remove());

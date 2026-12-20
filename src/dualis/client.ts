@@ -41,6 +41,7 @@ export class DualisError extends Error {
   constructor(
     message: string,
     readonly reason: 'network' | 'invalid-credentials' | 'login-failed' | 'missing-url' | 'parse-failed' | 'document-failed',
+    readonly temporary = false,
   ) {
     super(message);
   }
@@ -53,6 +54,7 @@ export class DualisClient {
   private accessToken: string | null = null;
   private sessionGeneration = 0;
   private renewal: Promise<void> | null = null;
+  private semesterDetails = new Map<string, Promise<DualisSemester>>();
   private documentLinks = new Map<string, DualisDocument & { downloadUrl: string }>();
   private site: string;
 
@@ -112,6 +114,7 @@ export class DualisClient {
       username: normalizeDualisUsername(credentials.username, this.site),
     };
     this.credentials = normalizedCredentials;
+    this.semesterDetails.clear();
     this.documentLinks.clear();
     this.cookies.clear();
     await this.clearNativeCookies();
@@ -134,47 +137,28 @@ export class DualisClient {
       platform: '',
     });
 
-    this.ensureSession(generation);
-    if (isInvalidDualisLogin(loginResponse.data)) {
-      throw new DualisError('Benutzername oder Passwort ist falsch.', 'invalid-credentials');
-    }
-    if (loginResponse.status !== 200) {
-      throw new DualisError('Dualis hat den Login abgelehnt.', 'login-failed');
-    }
-
-    // CampusNet has returned both a Refresh header and an HTML/JavaScript
-    // redirect over time. Supporting both variants keeps native logins from
-    // failing merely because the redirect transport changed.
-    const initialRedirect =
-      extractRefreshUrl(header(loginResponse.headers, 'refresh')) ?? extractRedirectUrl(loginResponse.data);
-    if (!initialRedirect) {
-      throw new DualisError(
-        `Anmeldung abgelehnt. ${siteConfigurationFor(this.site).dualis.description}`,
-        'login-failed',
-      );
-    }
-
-    let redirectUrl: string = initialRedirect;
+    // Native HTTP redirects may already have delivered the student menu.
+    // Inspect the final response before looking for an additional CampusNet refresh.
+    let page = loginResponse;
+    let pageUrl = page.url ?? DUALIS_ENDPOINT;
     const visited = new Set<string>();
-    for (let hop = 0; hop < 6; hop += 1) {
-      if (visited.has(redirectUrl)) break;
-      visited.add(redirectUrl);
-      const target = new URL(redirectUrl);
-      if (target.origin !== DUALIS_ENDPOINT) {
+    for (let hop = 0; hop <= 6; hop += 1) {
+      this.ensureSession(generation);
+      if (new URL(pageUrl).origin !== DUALIS_ENDPOINT) {
         throw new DualisError('Dualis hat eine unerwartete Anmeldeseite geliefert.', 'login-failed');
       }
-      const page = await this.request('GET', redirectUrl);
-      this.ensureSession(generation);
-      const pageUrl: string = page.url ?? redirectUrl;
+      if (page.status !== 200) {
+        throw new DualisError(`Dualis hat die Anmeldung nicht abgeschlossen (HTTP ${page.status}).`, 'login-failed', page.status === 408 || page.status >= 500);
+      }
       if (isInvalidDualisLogin(page.data)) {
         throw new DualisError('Benutzername oder Passwort ist falsch.', 'invalid-credentials');
       }
-      if (page.status !== 200 || isTimeoutOrAccessDenied(page.data)) {
+      const refresh = extractRefreshUrl(header(page.headers, 'refresh'), pageUrl);
+      // The first response can still contain the original form alongside a valid Refresh header.
+      if (!(hop === 0 && refresh) && isTimeoutOrAccessDenied(page.data)) {
         throw new DualisError(`Anmeldung abgelehnt. ${siteConfigurationFor(this.site).dualis.description}`, 'login-failed');
       }
       const urls = parseMainPageUrls(page.data);
-      // A dispatch page can redirect again by header OR HTML. Do not treat it
-      // as the student's menu, nor request a successfully parsed menu twice.
       if (urls.studentResults && urls.courseResults) {
         const token = extractAccessToken(pageUrl) ?? extractAccessToken(urls.studentResults);
         if (!token) throw new DualisError('Dualis hat keine gültige Sitzung geliefert.', 'login-failed');
@@ -182,9 +166,16 @@ export class DualisClient {
         this.urls = { ...urls, main: pageUrl, semesters: {} };
         return;
       }
-      const next: string | null = extractRefreshUrl(header(page.headers, 'refresh'), pageUrl) ?? extractRedirectUrl(page.data, pageUrl);
+      const next = refresh ?? extractRedirectUrl(page.data, pageUrl);
+      if (!next && hop === 0) throw new DualisError('Dualis hat keine Sitzung zurückgegeben.', 'login-failed', true);
       if (!next) throw new DualisError('Dualis-Menüpunkte konnten nicht gelesen werden.', 'parse-failed');
-      redirectUrl = next;
+      if (new URL(next).origin !== DUALIS_ENDPOINT) {
+        throw new DualisError('Dualis hat eine unerwartete Anmeldeseite geliefert.', 'login-failed');
+      }
+      if (hop === 6 || visited.has(next)) break;
+      visited.add(next);
+      page = await this.request('GET', next);
+      pageUrl = page.url ?? next;
     }
     throw new DualisError('Dualis-Weiterleitung konnte nicht abgeschlossen werden.', 'parse-failed');
   }
@@ -192,6 +183,7 @@ export class DualisClient {
   async logout(): Promise<void> {
     const generation = ++this.sessionGeneration;
     this.renewal = null;
+    this.semesterDetails.clear();
     this.documentLinks.clear();
     const logoutUrl = this.urls.logout;
     if (logoutUrl) {
@@ -212,24 +204,14 @@ export class DualisClient {
   }
 
   async loadDashboard(): Promise<DualisDashboard> {
-    const [summary, modules, semesters] = await Promise.all([
-      this.loadStudySummary().catch(() => null),
-      this.loadAllModules(),
-      this.loadSemesterNames(),
-    ]);
-    return { summary, modules, semesters };
-  }
-
-  async loadStudySummary(): Promise<DualisDashboard['summary']> {
+    this.semesterDetails.clear();
     const url = requireUrl(this.urls.studentResults, 'Prüfungsergebnis-URL fehlt.');
     const html = await this.authenticatedGet(url);
-    return parseStudySummary(html);
-  }
-
-  async loadAllModules(): Promise<DualisModule[]> {
-    const url = requireUrl(this.urls.studentResults, 'Prüfungsergebnis-URL fehlt.');
-    const html = await this.authenticatedGet(url);
-    return parseModules(html, 'student');
+    const summary = parseStudySummary(html);
+    const modules = parseModules(html, 'student');
+    if (!modules.length && Object.values(summary).every(value => value == null) &&
+        !/<tbody\b/i.test(html)) throw new DualisError('Leistungsübersicht fehlt.', 'parse-failed');
+    return { summary, modules, semesters: [] };
   }
 
   async loadSemesterNames(): Promise<string[]> {
@@ -244,7 +226,18 @@ export class DualisClient {
     return semesters.map((semester) => semester.name);
   }
 
-  async loadSemester(name: string): Promise<DualisSemester> {
+  loadSemester(name: string): Promise<DualisSemester> {
+    const cached = this.semesterDetails.get(name);
+    if (cached) return cached;
+    const pending = this.fetchSemester(name);
+    this.semesterDetails.set(name, pending);
+    pending.catch(() => {
+      if (this.semesterDetails.get(name) === pending) this.semesterDetails.delete(name);
+    });
+    return pending;
+  }
+
+  private async fetchSemester(name: string): Promise<DualisSemester> {
     if (!this.urls.semesters[name]) {
       await this.loadSemesterNames();
     }
@@ -254,9 +247,23 @@ export class DualisClient {
   }
 
   async loadModuleExams(module: DualisModule): Promise<DualisExam[]> {
-    const url = requireUrl(module.detailsUrl, `Für "${module.name}" gibt es keine Detail-URL.`);
-    const html = await this.authenticatedGet(url);
-    return parseExams(html);
+    let url = module.detailsUrl;
+    if (!url) {
+      // Some overview rows only have a fragment. Look up the exact module code
+      // on demand, reusing semester pages already visited in this session.
+      const generation = this.sessionGeneration;
+      let names = Object.keys(this.urls.semesters);
+      if (!names.length) names = await this.loadSemesterNames();
+      for (const name of names) {
+        this.ensureSession(generation);
+        const semester = await this.loadSemester(name);
+        this.ensureSession(generation);
+        url = semester.modules.find(item => item.id === module.id && item.detailsUrl)?.detailsUrl;
+        if (url) break;
+      }
+    }
+    if (!url) return [];
+    return parseExams(await this.authenticatedGet(url));
   }
 
   async loadDocuments(): Promise<DualisDocument[]> {
@@ -308,10 +315,16 @@ export class DualisClient {
 
   private async authenticatedGet(url: string): Promise<string> {
     let response = await this.request('GET', replaceAccessToken(url, this.accessToken));
-    if (response.status !== 401 && response.status !== 403 && !isTimeoutOrAccessDenied(response.data)) return response.data;
+    if (response.status !== 401 && response.status !== 403 && !isTimeoutOrAccessDenied(response.data)) {
+      if (response.status >= 400) throw new DualisError('Dualis ist gerade nicht erreichbar.', 'network');
+      return response.data;
+    }
 
     await this.renewSession();
     response = await this.request('GET', replaceAccessToken(url, this.accessToken));
+    if (response.status >= 400 || isTimeoutOrAccessDenied(response.data)) {
+      throw new DualisError('Dualis ist gerade nicht erreichbar.', 'network');
+    }
     return response.data;
   }
 

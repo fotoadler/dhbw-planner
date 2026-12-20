@@ -1,6 +1,6 @@
 import type { ScheduleEntry } from '../types';
 
-export type EventMark = 'exam' | 'cancelled';
+export type EventMark = 'exam' | 'online' | 'cancelled';
 export type EventMarks = Record<string, EventMark>;
 
 export function eventMarkKey(entry: ScheduleEntry, profileId: string) {

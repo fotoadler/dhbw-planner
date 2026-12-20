@@ -5,13 +5,23 @@ export function isEmbeddedMailAvailable(): boolean {
   return Capacitor.isNativePlatform();
 }
 
-export function openEmbeddedMail(url: string, nativeNavigation = false, dark = false): Promise<void> {
+export function openEmbeddedMail(url: string, navigationHosts: string[], nativeNavigation = false, dark = false): Promise<void> {
   return EmbeddedMail.open({
     url,
+    navigationHosts,
     dark,
     bottomInset: nativeNavigation ? 0 : 58,
     extendsBackground: nativeNavigation,
   });
+}
+
+export async function goBackInMail(): Promise<boolean> {
+  try {
+    return (await EmbeddedMail.goBack()).handled;
+  } catch {
+    // An unavailable mail view must not trap the user on this tab.
+    return false;
+  }
 }
 
 export function closeEmbeddedMail(): Promise<void> {

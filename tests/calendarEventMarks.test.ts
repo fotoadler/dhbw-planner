@@ -28,6 +28,13 @@ describe('persönliche Terminmarkierungen', () => {
     expect(calendarEventWithMark(cancelled, undefined, 'first').type).toBe('cancelled');
   });
 
+  it('wendet eine manuelle Online-Markierung an und stellt beim Zurücksetzen den Originaltyp wieder her', () => {
+    const marks = { [eventMarkKey(entry, 'first')]: 'online' as const };
+
+    expect(calendarEventWithMark(entry, marks, 'first').type).toBe('online');
+    expect(calendarEventWithMark(entry, {}, 'first')).toBe(entry);
+  });
+
   it('merkt einen Online-Termin als ausgefallen und lässt Feiertage unverändert', () => {
     const online = { ...entry, type: 'online' as const };
     const marks = { [eventMarkKey(online, 'first')]: 'cancelled' as const };

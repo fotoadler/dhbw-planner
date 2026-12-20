@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { CAMPUS_NAMES, type Campus, type FeedCourse } from '../../functions/src/model';
+import { CAMPUS_NAMES, type Campus, type FeedCourse } from './shared/model';
 import { canonicalCourseName } from '../dhbwApi/courseName';
 import { courseCatalog } from '../dhbwApi/studyOptions';
 import type { ApiSelection } from '../store/preferences';

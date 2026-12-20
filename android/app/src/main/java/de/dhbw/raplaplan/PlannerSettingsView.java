@@ -118,7 +118,6 @@ final class PlannerSettingsView extends NestedScrollView {
         }
         String protectionMessage = model.optString("dualisProtectionMessage");
         if (!protectionMessage.isEmpty()) footer(protectionMessage);
-        if (model.optBoolean("usageAvailable")) action(general, "Nutzungsstatistik", "", () -> send("usageSettings", null));
 
         LinearLayout notifications = group("Mitteilungen");
         toggle(notifications, "Tagesübersicht am Morgen", "morningEnabled");

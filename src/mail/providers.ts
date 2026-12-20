@@ -18,6 +18,11 @@ export const MAIL_PROVIDERS: Readonly<Record<string, MailProvider>> = Object.fre
   ),
 );
 
+export function mailNavigationHosts(provider: MailProvider): string[] {
+  const urls = [provider.webmailUrl, ...(provider.fallbackUrls ?? [])];
+  return [...new Set([...urls.map((url) => new URL(url).hostname), ...(provider.navigationHosts ?? [])])];
+}
+
 export function mailProviderForSite(site: string | undefined): MailProvider | null {
   return siteConfigurationFor(site).mail;
 }

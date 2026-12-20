@@ -2,7 +2,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PostCard } from '../src/feed/FeedCards';
-import type { Post } from '../functions/src/model';
+import type { Post } from '../src/feed/shared/model';
 
 const post: Post = {
   id: 'campus-beitrag', kind: 'text', title: '', text: 'Hallo vom Campus', photos: [], event: null,

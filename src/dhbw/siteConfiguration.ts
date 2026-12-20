@@ -31,6 +31,8 @@ export interface SiteMailConfig {
   webmailUrl: string;
   /** Optionaler, verifizierter Alias für Migrationen oder temporäre Ausfälle. */
   fallbackUrls?: string[];
+  /** Weitere HTTPS-Hosts für Webmail und Anmeldung. */
+  navigationHosts?: string[];
   usernameHint: string;
 }
 
@@ -94,6 +96,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Ravensburg',
       platform: 'owa',
       webmailUrl: 'https://webmail.dhbw-ravensburg.de/owa',
+      navigationHosts: ['webmail1.dhbw-ravensburg.de'],
       usernameHint: 'DOMAB\\Benutzername',
     },
   },
@@ -110,6 +113,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Friedrichshafen',
       platform: 'owa',
       webmailUrl: 'https://webmail.dhbw-ravensburg.de/owa',
+      navigationHosts: ['webmail1.dhbw-ravensburg.de'],
       usernameHint: 'Vollständige Adresse oder Accountdaten des Campus',
     },
   },
@@ -127,6 +131,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Stuttgart',
       platform: 'roundcube',
       webmailUrl: 'https://lehre-webmail.dhbw-stuttgart.de/roundcubemail/',
+      navigationHosts: ['saml.dhbw-stuttgart.de'],
       usernameHint: 'UserID oder DHBW-Lehre-Adresse',
     },
   },
@@ -199,6 +204,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Mosbach',
       platform: 'webmail',
       webmailUrl: 'https://webmail.lehre.mosbach.dhbw.de/',
+      navigationHosts: ['login.mosbach.dhbw.de'],
       usernameHint: 'UserID oder DHBW-Adresse',
     },
   },
@@ -216,6 +222,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Campus Bad Mergentheim',
       platform: 'webmail',
       webmailUrl: 'https://webmail.lehre.mosbach.dhbw.de/',
+      navigationHosts: ['login.mosbach.dhbw.de'],
       usernameHint: 'UserID oder DHBW-Adresse',
     },
   },
@@ -248,6 +255,7 @@ export const SITE_CONFIGURATIONS: Readonly<Record<string, DhbwSiteConfiguration>
       label: 'DHBW Heidenheim',
       platform: 'owa',
       webmailUrl: 'https://outlook.office.com/',
+      navigationHosts: ['outlook.office365.com', 'outlook.cloud.microsoft', 'login.microsoftonline.com', 'login.live.com', 'login.microsoft.com'],
       usernameHint: 'DHBW-Adresse oder Microsoft-Account',
     },
   },

@@ -1,7 +1,6 @@
-import type { ChannelArchive, PlatformChannel, PlatformCourses, PublishingMembersPage, AccountChannelRole, AccountDirectoryPage, ChannelLabel, ChannelRole, ChannelRoleChange, DirectoryAccount, ProfileReviewLog, Application, Attendee, CourseApplication, CourseProof, CourseReviewLog, FeedCourse, ProfileTeam, ProfileMember, CalendarRegistration, FeedPage, FeedPushPreferences, Photo, Post, Profile, PublicProfileDirectoryEntry, Viewer } from '../../functions/src/model';
-import type { ModerationPage } from '../../functions/src/model';
-import type { UsageCounts } from '../../functions/src/usageModel';
-import type { BlockedSubject, SafetyReport } from '../../functions/src/model';
+import type { Application, Attendee, CourseApplication, CourseProof, FeedCourse, ProfileTeam, ProfileMember, CalendarRegistration, FeedPage, FeedPushPreferences, Photo, Post, Profile, Viewer } from './shared/model';
+import type { ModerationPage } from './shared/model';
+import type { BlockedSubject, SafetyReport } from './shared/model';
 
 interface Result {
   deleteAccount: { ok: true };
@@ -13,26 +12,9 @@ interface Result {
   safetyReports: SafetyReport[];
   reviewSafetyReport: { ok: true };
   publicationFilter: string[];
-  usageDashboard: UsageCounts;
   recordUsage: { ok: true };
   viewer: Viewer;
-  adminAccounts: AccountDirectoryPage;
-  adminAccountRoles: { account: DirectoryAccount; roles: AccountChannelRole[] };
-  adminPlatformChannels: PlatformChannel[];
-  adminPlatformCourses: PlatformCourses;
-  adminPublishingMembers: PublishingMembersPage;
-  adminSetPublishingRole: { changed: boolean; role: ChannelRole | null };
-  adminUpdateChannel: Profile;
-  adminArchiveChannel: ChannelArchive;
-  adminRestoreChannel: { ok: true };
-  adminRenameCourse: FeedCourse;
   courseDisplayName: string | null;
-  adminChannels: ChannelLabel[];
-  publicProfileDirectory: PublicProfileDirectoryEntry[];
-  adminSetChannelRole: { changed: boolean; role: ChannelRole | null };
-  adminChannelRoleLog: ChannelRoleChange[];
-  adminProfileReviewLog: ProfileReviewLog[];
-  adminCourseReviewLog: CourseReviewLog[];
   profileTeam: ProfileTeam;
   searchMembers: ProfileMember[];
   channelMembers: { list: ProfileMember[]; after: string | null };
@@ -42,7 +24,6 @@ interface Result {
   changeMember: { ok: true };
   offerTransfer: { ok: true };
   resolveTransfer: { ok: true };
-  recoverProfile: { ok: true };
   applyCourses: Viewer;
   courseCatalog: FeedCourse[];
   courseReviews: Array<CourseApplication & { id: string }>;
@@ -61,7 +42,6 @@ interface Result {
   registerPushDevice: { ok: true };
   removePushDevice: { ok: true };
   updateProfile: Profile;
-  adminSetProfileCampuses: Profile;
   updatePrivateProfile: Profile;
   feed: FeedPage;
   managedPosts: FeedPage;

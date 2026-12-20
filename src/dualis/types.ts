@@ -36,6 +36,8 @@ export interface DualisExam {
   moduleName: string;
   semester: string;
   attempt: string;
+  points?: string;
+  maxPoints?: string;
   grade: string;
 }
 

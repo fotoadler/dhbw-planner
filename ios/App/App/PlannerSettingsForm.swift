@@ -55,7 +55,6 @@ struct PlannerSettingsModel: Decodable, Equatable {
     let reminderMinutes: Int
     let supportCopy: String
     let restoreBusy: Bool
-    let usageAvailable: Bool?
     let restoreMessage: String
     let links: Links
 }
@@ -220,11 +219,6 @@ struct PlannerSettingsForm: View {
                 }
                 if let message = model.dualisProtectionMessage, !message.isEmpty {
                     Text(message).font(.footnote).foregroundStyle(.secondary)
-                }
-                if model.usageAvailable == true {
-                    Button { store.send("usageSettings", nil) } label: {
-                        Label("Nutzungsstatistik", systemImage: "chart.bar")
-                    }
                 }
             }
 

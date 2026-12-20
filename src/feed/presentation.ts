@@ -1,5 +1,5 @@
 import { berlinParts, berlinToUtc } from '../lib/berlinTime';
-import { CAMPUS_NAMES, type Campus, type CampusSelection, type CalendarRegistration } from '../../functions/src/model';
+import { CAMPUS_NAMES, type Campus, type CampusSelection, type CalendarRegistration } from './shared/model';
 import type { ScheduleEntry } from '../types';
 
 export function initialCampus(site?: string): Campus {

@@ -39,7 +39,7 @@ import { DualisView } from './DualisView';
 import { DualisPager } from './DualisPager';
 import { SegmentedNavigation } from './SegmentedNavigation';
 import { MailView } from './MailView';
-import { moveEmbeddedMail } from '../mail/embedded';
+import { goBackInMail, moveEmbeddedMail } from '../mail/embedded';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CalendarShareDialog } from './CalendarShareDialog';
 import { SupportDialog, SupportIconPreview, WidgetPreview, useSupport, closeSupportPreview } from '../support';
@@ -54,7 +54,7 @@ import { APP_STORE_DEMO_DAY, appStoreDemoScreen } from '../demo/appStoreDemo';
 import { feedEnabled, feedEmulatorHost } from '../feed/config';
 import { useCampusFeed } from '../feed/useCampusFeed';
 import { usePrimaryFeedCourse } from '../feed/usePrimaryFeedCourse';
-import { usageAvailable, useUsageReporting } from '../feed/useUsageReporting';
+import { useUsageReporting } from '../feed/useUsageReporting';
 import { appointmentEntry } from '../feed/presentation';
 import type { FeedNavigation } from '../feed/FeedView';
 import {
@@ -162,7 +162,7 @@ export function App() {
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [selectedBlockKey, setSelectedBlockKey] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
-  const [nativeSettingsDetail, setNativeSettingsDetail] = useState<'modules' | 'support' | 'usage' | null>(null);
+  const [nativeSettingsDetail, setNativeSettingsDetail] = useState<'modules' | 'support' | null>(null);
   const [moduleProfileId, setModuleProfileId] = useState<string>();
   const moduleProfile = primarySettings?.courseProfiles?.find(course => course.id === moduleProfileId);
   const moduleTargetsPrimary = moduleProfile?.id === primarySettings?.primaryProfileId;
@@ -205,12 +205,11 @@ export function App() {
   const inDualis = section === 'dualis' && !inSettings;
   const dualisProtection = useDualisProtection(inDualis);
   const dualis = useDualis(primarySettings?.apiSelection?.site, dualisProtection.offerAfterLogin,
-    Boolean(primarySettings) && !dualisProtection.locked);
+    Boolean(primarySettings) && inDualis && !dualisProtection.locked);
   const inMail = section === 'mail' && !inSettings;
   const inFeed = section === 'feed' && !inSettings && showFeed;
   const campusFeed = useCampusFeed(showFeed, true, inFeed);
-  const usageEnabled = showFeed && !isReviewDemo && usageAvailable;
-  useUsageReporting(usageEnabled && !!primarySettings && campusFeed.initialized,
+  useUsageReporting(showFeed && !isReviewDemo && !!primarySettings && campusFeed.initialized,
     primarySettings?.apiSelection, campusFeed.identity?.uid, campusFeed.viewer?.follows);
   const [dualisPrepared, setDualisPrepared] = useState(false);
   useEffect(() => {
@@ -230,6 +229,11 @@ export function App() {
   const interactionBlocked = support.open || dualisProtection.offerOpen || Boolean(calendarShareOpen || (inCalendar && calendarDetails) || studyNotice || actionEntry || confirmModuleKey);
   const whatsNew = useWhatsNew(settings && !demoScreen && !isReviewDemo ? configured : undefined,
     inCalendar && !interactionBlocked && !managingCourses && !selectedBlockKey && !addingCourse && !pendingCourse);
+  const showWhatsNew = Boolean(whatsNew.update);
+  useLayoutEffect(() => {
+    // The inline banner shifts the iOS control's anchor without resizing it.
+    window.dispatchEvent(new Event('planner-segments-layout'));
+  }, [showWhatsNew]);
   const iosModuleScope = Capacitor.getPlatform() === 'ios' && inSettings && settingsScope === 'modules' && !interactionBlocked;
 
   const selectTab = (tab: PlannerTab) => {
@@ -339,6 +343,12 @@ export function App() {
     if (actionEntry) { setActionEntry(null); return true; }
     if (calendarShareOpen) { if (!calendarShareBusy) setCalendarShareOpen(false); return true; }
     if (inFeed && feedNavigation.current?.back()) return true;
+    if (inMail && mailProvider && Capacitor.getPlatform() === 'android') {
+      void goBackInMail().then(handled => {
+        if (!handled) setSection(current => current === 'mail' ? 'calendar' : current);
+      });
+      return true;
+    }
     const action = resolveBackAction({
       showSettings: inSettings,
       weekDetailsOpen: Boolean(calendarDetails),
@@ -438,7 +448,7 @@ export function App() {
   let subtitle: string | null;
   if (inSettings) {
     title = settingsScope === 'modules' ? 'Module und Wahlkurse'
-      : settingsScope === 'support' ? 'App unterstützen' : settingsScope === 'usage' ? 'Nutzungsstatistik' : 'Einstellungen';
+      : settingsScope === 'support' ? 'App unterstützen' : 'Einstellungen';
     subtitle = null;
   } else if (inFeed) {
     title = 'Feed';
@@ -504,7 +514,6 @@ export function App() {
       dualisProtection: dualisProtection.available ? dualisProtection.enabled ?? undefined : undefined,
       dualisProtectionMessage: dualisProtection.message,
       restoreMessage: restorePurchase.message,
-      usageAvailable: usageEnabled,
     } : null,
     modules: iosModuleScope ? { ...(nativeModulesModel ?? LOADING_MODULES), courseLabel: moduleCourseLabel } : null,
     settingsPreviewVisible: Boolean(inSettings && supportPreview),
@@ -542,7 +551,6 @@ export function App() {
         if (typeof value === 'string') changeProfile(value, action === 'makePrimary' ? 'primary' : 'remove');
         return;
       case 'modules': openCourseModules(typeof value === 'string' ? value : undefined); return;
-      case 'usageSettings': if (usageEnabled) setNativeSettingsDetail('usage'); return;
       case 'supportDetails': setNativeSettingsDetail('support'); return;
       case 'supportWidgets': setSupportPreview('widgets'); return;
       case 'supportIcon': setSupportPreview('icon'); return;
@@ -737,7 +745,7 @@ export function App() {
           {whatsNew.update && (
             <aside className="whats-new" aria-labelledby="whats-new-title">
               <div className="whats-new__header">
-                <h2 id="whats-new-title">Neu in {whatsNew.update.version}</h2>
+                <h2 id="whats-new-title">{whatsNew.update.title}</h2>
                 <button type="button" onClick={whatsNew.dismiss} aria-label="Hinweis schließen">×</button>
               </div>
               <ul>{whatsNew.update.changes.map(change => <li key={change}>{change}</li>)}</ul>
@@ -890,7 +898,6 @@ export function App() {
           onRemoveProfile={id => changeProfile(id, 'remove')}
           onChangeSource={() => setAddingCourse(true)}
           onClose={closeSettings}
-          usageAvailable={usageEnabled}
           dualisProtection={!nativeUI && dualisProtection.available ? dualisProtection : undefined}
         />
       )}

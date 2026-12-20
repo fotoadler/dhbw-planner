@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { Application } from '../../functions/src/model';
+import type { Application } from './shared/model';
 import { feedCall } from './client';
 import { ProofDownload, saveProof } from './CourseProofField';
 import { ChannelPhase } from './ChannelPhase';

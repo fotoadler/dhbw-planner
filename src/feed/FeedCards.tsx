@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import type { Photo, Post, Profile } from '../../functions/src/model';
+import type { Photo, Post, Profile } from './shared/model';
 import { feedMediaUrl } from './config';
 import { campusLabel, dateTime, shortDate } from './presentation';
 import { PostTextPreview } from './PostTextPreview';
@@ -39,7 +39,7 @@ export function ProfileAvatar({ name, photo }: { name: string; photo?: Photo | n
 }
 
 export function ProfileName({ profile }: { profile: Profile }) {
-  return <><strong>{profile.name}</strong><ChannelPhase phase={profile.phase} /><span className="feed-verified" role="img" aria-label="Freigegeben"><FeedIcon kind="check" /></span></>;
+  return <><strong>{profile.name}</strong><ChannelPhase phase={profile.phase} /></>;
 }
 
 export function FeedGallery({ photos, onRemove, onReorder }: {
@@ -126,11 +126,16 @@ export function ProfileRow({ profile, recent, showCampus = true, onOpen, subscri
   profile: Profile; recent?: boolean; showCampus?: boolean; onOpen: () => void; subscription: ReactNode;
 }) {
   const subtitle = profile.handle ? '@' + profile.handle : showCampus ? campusLabel(profile.campuses) : '';
-  return <div className="feed-profile-row">
-    <button type="button" className="feed-author" onClick={onOpen}>
-      <ProfileAvatar name={profile.name} photo={profile.avatar} /><span><span className="feed-name"><ProfileName profile={profile} />{recent && <span className="feed-new-badge">Neu</span>}</span>
-        {subtitle && <small>{subtitle}</small>}</span>
+  return <div className="feed-profile-row feed-profile-channel">
+    <button type="button" className="feed-author" onClick={onOpen}
+      aria-label={[profile.name, profile.phase && 'Phase ' + profile.phase, recent && 'Neu', subtitle].filter(Boolean).join(', ')}>
+      <ProfileAvatar name={profile.name} photo={profile.avatar} />
+      <strong className="feed-profile-label">{profile.name}</strong>
     </button>
+    {(profile.phase || recent) && <span className="feed-profile-badges" aria-hidden="true">
+      <ChannelPhase phase={profile.phase} />
+      {recent && <span className="feed-new-badge">Neu</span>}
+    </span>}
     {subscription}
   </div>;
 }

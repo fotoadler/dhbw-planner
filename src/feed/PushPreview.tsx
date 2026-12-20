@@ -1,5 +1,5 @@
-import type { PostDraft, Profile } from '../../functions/src/model';
-import { buildPushPreview, normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from '../../functions/src/pushPreview';
+import type { PostDraft, Profile } from './shared/model';
+import { buildPushPreview, normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from './shared/pushPreview';
 import { FeedIcon } from './FeedCards';
 import './pushPreview.css';
 

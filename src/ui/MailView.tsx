@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { closeEmbeddedMail, isEmbeddedMailAvailable, moveEmbeddedMail, openEmbeddedMail } from '../mail/embedded';
-import { mailProviderForSite } from '../mail/providers';
+import { mailNavigationHosts, mailProviderForSite } from '../mail/providers';
 import { siteConfigurationFor } from '../dhbw/siteConfiguration';
 import { FEEDBACK_EMAIL } from '../lib/projectLinks';
 
@@ -39,6 +39,7 @@ export function MailView({ site, nativeNavigation = false, dark = false, active,
     if (!requested || !provider || !nativeMailView) return;
 
     setNativeOpenFailed(false);
+    const navigationHosts = mailNavigationHosts(provider);
     let cancelled = false;
 
     const openFirstAvailable = async (index: number): Promise<void> => {
@@ -47,7 +48,7 @@ export function MailView({ site, nativeNavigation = false, dark = false, active,
         return;
       }
       try {
-        await openEmbeddedMail(webmailUrls[index], nativeNavigation, dark);
+        await openEmbeddedMail(webmailUrls[index], navigationHosts, nativeNavigation, dark);
       } catch {
         await openFirstAvailable(index + 1);
       }
@@ -59,7 +60,7 @@ export function MailView({ site, nativeNavigation = false, dark = false, active,
       cancelled = true;
       void closeEmbeddedMail();
     };
-  }, [requested, nativeMailView, nativeNavigation, dark, provider?.fallbackUrls, provider?.webmailUrl, webmailUrls]);
+  }, [requested, nativeMailView, nativeNavigation, dark, provider, webmailUrls]);
 
   if (!provider) {
     return (

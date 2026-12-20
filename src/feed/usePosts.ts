@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Campus, FeedPage, Post } from '../../functions/src/model';
+import type { Campus, FeedPage, Post } from './shared/model';
 import { feedCall, feedError } from './client';
 
 type Page = { items: Post[]; cursor: FeedPage['cursor']; head: FeedPage['cursor']; checkedAt: number; revision: number; removed: string[] };

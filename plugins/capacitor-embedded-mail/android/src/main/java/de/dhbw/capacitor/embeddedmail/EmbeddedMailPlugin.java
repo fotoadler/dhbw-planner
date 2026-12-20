@@ -1,5 +1,7 @@
 package de.dhbw.capacitor.embeddedmail;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -25,6 +27,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -35,11 +38,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
 @CapacitorPlugin(name = "EmbeddedMail")
 public class EmbeddedMailPlugin extends Plugin {
+    private final Set<String> navigationHosts = new HashSet<>();
     private static final int DEFAULT_BOTTOM_INSET_DP = 58;
 
     /**
@@ -78,6 +83,7 @@ public class EmbeddedMailPlugin extends Plugin {
     private boolean extendsBackground;
     private boolean presentationActive;
     private boolean pageReady;
+    private boolean resetHistory;
     private float presentationFraction = 1;
     private int appearanceRequest;
     private int bottomInsetDp = DEFAULT_BOTTOM_INSET_DP;
@@ -124,6 +130,12 @@ public class EmbeddedMailPlugin extends Plugin {
                 mailWebView.destroy();
                 mailWebView = null;
             }
+            navigationHosts.clear();
+            navigationHosts.add(Uri.parse(rawUrl).getHost());
+            var hosts = call.getArray("navigationHosts");
+            if (hosts != null) {
+                for (int i = 0; i < hosts.length(); i++) navigationHosts.add(hosts.optString(i));
+            }
             dark = requestedDark;
             navigationDestination = null;
             setEdgeContent(false);
@@ -157,6 +169,8 @@ public class EmbeddedMailPlugin extends Plugin {
             // Ladehinweis der App verdecken — sie bleibt deshalb unsichtbar.
             hideWebView();
             updateAlgorithmicDarkening(mailWebView, rawUrl);
+            // A reused view may still have history from another profile.
+            resetHistory = true;
             mailWebView.loadUrl(rawUrl);
             call.resolve();
         });
@@ -181,6 +195,25 @@ public class EmbeddedMailPlugin extends Plugin {
             applyPresentation();
             if (becameActive && mailWebView != null && pageReady) readPageBackground(mailWebView, mailWebView.getUrl());
             call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void goBack(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            boolean handled = false;
+            if (presentationActive && pageReady && !resetHistory && mailWebView != null && mailWebView.isShown()) {
+                var history = mailWebView.copyBackForwardList();
+                int index = history.getCurrentIndex();
+                if (index > 0 && MailHistory.canReturn(history.getCurrentItem().getUrl(),
+                        history.getItemAtIndex(index - 1).getUrl(), navigationHosts)) {
+                    mailWebView.goBack();
+                    handled = true;
+                }
+            }
+            JSObject result = new JSObject();
+            result.put("handled", handled);
+            call.resolve(result);
         });
     }
 
@@ -369,6 +402,10 @@ public class EmbeddedMailPlugin extends Plugin {
 
     private void finishPage(WebView view, String url) {
         if (view != mailWebView || !Objects.equals(url, view.getUrl())) return;
+        if (resetHistory) {
+            view.clearHistory();
+            resetHistory = false;
+        }
         if (darkOwaScript != null && isRavensburgOwa(url)
             && !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             view.evaluateJavascript(darkOwaScript, ignored -> {
@@ -409,6 +446,22 @@ public class EmbeddedMailPlugin extends Plugin {
         }
     }
 
+    private boolean openExternalLink(Uri url) {
+        String scheme = url.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) return false;
+        String host = url.getHost();
+        if (host == null) return true;
+        if ("https".equalsIgnoreCase(scheme) && (url.getPort() == -1 || url.getPort() == 443)
+            && navigationHosts.contains(host.toLowerCase(Locale.ROOT))) return false;
+
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+        } catch (ActivityNotFoundException | SecurityException ignored) {
+            // Keep the message open even if this device has no available browser.
+        }
+        return true;
+    }
+
     private WebView createWebView() {
         int theme = dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar;
         WebView view = new WebView(new ContextThemeWrapper(getContext(), theme)) {
@@ -422,12 +475,13 @@ public class EmbeddedMailPlugin extends Plugin {
         view.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
-                return false;
+                // With multiple windows disabled, target=_blank also navigates the main frame.
+                return request.isForMainFrame() && openExternalLink(request.getUrl());
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView webView, String url) {
-                return false;
+                return openExternalLink(Uri.parse(url));
             }
 
             @Override

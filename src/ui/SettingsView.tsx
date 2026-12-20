@@ -6,7 +6,6 @@
 
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
-import { USAGE_WINDOW_DAYS } from '../../functions/src/usageModel';
 import { ModuleSelection } from '../features/study-options';
 import type { ScheduleEntry } from '../types';
 import { AppSettings } from '../store/preferences';
@@ -23,8 +22,7 @@ interface Props {
   openModules?: boolean;
   moduleCourseLabel?: string;
   loadingModuleCourse?: boolean;
-  scope?: 'all' | 'modules' | 'support' | 'usage';
-  usageAvailable?: boolean;
+  scope?: 'all' | 'modules' | 'support';
   dualisProtection?: {
     enabled: boolean | null;
     busy: boolean;
@@ -44,7 +42,7 @@ interface Props {
   onSupportRestored?: () => Promise<void>;
 }
 
-export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, profiles = [], onSelectProfile, onSelectModules, onMakePrimary, onRemoveProfile, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules, moduleCourseLabel, loadingModuleCourse, scope = 'all', usageAvailable = false, dualisProtection }: Props) {
+export function SettingsView({ settings, availableModules, updatedAt, onChange, onChangeSource, profiles = [], onSelectProfile, onSelectModules, onMakePrimary, onRemoveProfile, onSupport, goldUnlocked = false, onSupportRestored, scheduleEntries, openModules, moduleCourseLabel, loadingModuleCourse, scope = 'all', dualisProtection }: Props) {
   const [link, setLink] = useState(settings.raplaLink);
   const [linkError, setLinkError] = useState(false);
   const [profileToRemove, setProfileToRemove] = useState<CourseProfileOption>();
@@ -63,11 +61,6 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
     <ModuleSelection key={settings.apiSelection?.course ?? settings.raplaLink} settings={settings}
       modules={availableModules} entries={scheduleEntries} initiallyOpen={openModules || scope === 'modules'} onChange={onChange} />
   );
-  const usageSetting = <section className="settings-block">
-    <h3>Nutzungsstatistik</h3>
-    <p className="settings-updated">Die App zählt Installationen anhand zufälliger Kennungen. Dazu meldet sie den gewählten DHBW-Standort, Studiengang und Kurs sowie Kanal-Abos. Die Auswertung fasst die letzten {USAGE_WINDOW_DAYS} Tage zusammen. Die Statistikmeldungen enthalten keine Namen oder E-Mail-Adressen.</p>
-  </section>;
-
   if (scope === 'modules') return <div className="settings-page">
     <section className="settings-block">
       {moduleCourseLabel && <h2 className="settings-module-course">{moduleCourseLabel}</h2>}
@@ -75,7 +68,6 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
     </section>
   </div>;
   if (scope === 'support') return <div className="settings-page">{onSupport && <SupportSettingsSection onSupport={onSupport} goldUnlocked={goldUnlocked} />}</div>;
-  if (scope === 'usage') return <div className="settings-page">{usageSetting}</div>;
 
   return (
     <div className="settings-page">
@@ -250,7 +242,6 @@ export function SettingsView({ settings, availableModules, updatedAt, onChange, 
           </label>
           {dualisProtection.message && <p role="status">{dualisProtection.message}</p>}
         </section>}
-        {usageAvailable && usageSetting}
           </div>
         </section>
         <section className="settings-group" aria-labelledby="settings-notifications-title">

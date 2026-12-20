@@ -1,7 +1,7 @@
 {
   "name": "dhbw-planner",
   "private": true,
-  "version": "1.6.3",
+  "version": "1.6.5",
   "description": "Schlanke DHBW-App für Rapla-Stundenpläne, Dualis, Gerätekalender-Synchronisierung und lokale Benachrichtigungen.",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -9,8 +9,6 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:release": "DHBW_REQUIRE_PRODUCTION_FEED=1 npm run build",
-    "admin:dev": "vite --config admin/vite.config.ts",
-    "admin:build": "tsc --noEmit && vite build --config admin/vite.config.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

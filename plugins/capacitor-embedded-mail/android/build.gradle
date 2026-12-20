@@ -40,6 +40,7 @@ repositories {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation project(':capacitor-android')
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation "androidx.appcompat:appcompat:${androidxAppCompatVersion}"

@@ -3,7 +3,7 @@ import type { CampusFeedAccount } from './useCampusFeed';
 const items = {
   login: { id: 'login', title: 'Anmelden', icon: 'person' },
   register: { id: 'register', title: 'Konto erstellen', icon: 'plus' },
-  courses: { id: 'courses', title: 'Meine Kurse', icon: 'calendar' },
+  courses: { id: 'courses', title: 'Schreibrechte für Kurse', icon: 'calendar' },
   profileList: { id: 'profileList', title: 'Meine Kanäle', icon: 'person' },
   notifications: { id: 'notifications', title: 'Feed-Mitteilungen', icon: 'bell' },
   account: { id: 'account', title: 'Konto', icon: 'settings' },

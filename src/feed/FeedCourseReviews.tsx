@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { CAMPUS_NAMES, type CourseApplication } from '../../functions/src/model';
+import { CAMPUS_NAMES, type CourseApplication } from './shared/model';
 import { feedCall } from './client';
 import { ProofDownload, saveProof } from './CourseProofField';
 import { FeedMessage, useFeedAction } from './FeedForms';

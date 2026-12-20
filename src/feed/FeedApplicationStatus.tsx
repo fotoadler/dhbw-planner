@@ -1,4 +1,4 @@
-import { CAMPUS_NAMES } from '../../functions/src/model';
+import { CAMPUS_NAMES } from './shared/model';
 import { ChannelPhase } from './ChannelPhase';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { EmailVerificationCode } from './EmailVerificationCode';

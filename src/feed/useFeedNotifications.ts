@@ -3,7 +3,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { PushNotifications } from '@capacitor/push-notifications';
-import type { Viewer } from '../../functions/src/model';
+import type { Viewer } from './shared/model';
 import { feedCall } from './client';
 import { feedEmulatorHost } from './config';
 

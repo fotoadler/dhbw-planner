@@ -75,7 +75,7 @@ describe('Dualis-Cookie-Transport unter Android', () => {
   it('identifies an explicit rejection received from Dualis', async () => {
     httpPost.mockResolvedValue({ status: 200, data: '<p>Benutzername oder Passwort ist falsch.</p>', headers: {} });
 
-    await expect(new DualisClient('RV').login(credentials)).rejects.toMatchObject({ reason: 'invalid-credentials' });
+    await expect(new DualisClient('RV').login(credentials)).rejects.toMatchObject({ reason: 'invalid-credentials', temporary: false });
   });
 
   it('does not identify a temporary response or a generic login screen as bad credentials', async () => {
@@ -83,8 +83,8 @@ describe('Dualis-Cookie-Transport unter Android', () => {
     httpPost.mockResolvedValueOnce({ status: 200, data: '<form>Bitte Benutzername und Passwort eingeben</form>', headers: {} });
     const client = new DualisClient('RV');
 
-    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed' });
-    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed' });
+    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed', temporary: true });
+    await expect(client.login(credentials)).rejects.toMatchObject({ reason: 'login-failed', temporary: true });
   });
 
   it('leert den nativen Cookie-Jar nach jeder Antwort', async () => {
@@ -144,6 +144,30 @@ describe('Dualis-Cookie-Transport unter Android', () => {
 });
 
 describe('Dualis-Anmeldung für VS unter iOS', () => {
+  it('continues to follow the initial Refresh even if the response contains a login form', async () => {
+    platform = 'ios';
+    httpPost.mockResolvedValueOnce({ status: 200, data: '<form id="cn_loginForm"></form>', headers: { Refresh: '0; URL=' + DISPATCH } });
+    const client = new DualisClient('RV');
+    await client.login(credentials);
+    expect(client.isLoggedIn).toBe(true);
+  });
+
+  it('rejects a redirect to a different origin before sending another request', async () => {
+    platform = 'ios';
+    httpPost.mockResolvedValueOnce({ status: 200, data: '', headers: { Refresh: '0; URL=https://elsewhere.invalid/' } });
+    await expect(new DualisClient('RV').login(credentials)).rejects.toMatchObject({ reason: 'login-failed' });
+    expect(httpGet).not.toHaveBeenCalled();
+  });
+
+  it('accepts the final student menu after an HTTP redirect without requiring another refresh', async () => {
+    platform = 'ios';
+    httpPost.mockResolvedValueOnce({ status: 302, data: '', headers: { Location: DISPATCH } });
+    const client = new DualisClient('RV');
+    await client.login(credentials);
+    expect(client.isLoggedIn).toBe(true);
+    expect(httpGet).toHaveBeenCalledOnce();
+  });
+
   it('folgt weiteren Refresh-Headern bis zum Studentenmenü und normalisiert die Matrikelnummer', async () => {
     platform = 'ios';
     httpGet.mockResolvedValueOnce({ status: 200, data: '<html></html>', headers: { Refresh: `0; URL=/scripts/mgrqispi.dll?PRGNAME=MENU&ARGUMENTS=-N${TOKEN}` } });
@@ -257,4 +281,34 @@ describe('Dualis-Dokumente in derselben Sitzung', () => {
     httpGet.mockResolvedValueOnce({ status: 200, data: btoa('<html></html>'), headers: { 'content-type': 'application/pdf' } });
     await expect(client.downloadDocument(document.id)).rejects.toMatchObject({ reason: 'document-failed' });
   });
+});
+
+it('reads the overview once without requesting the exams page', async () => {
+  const client = new DualisClient('RV');
+  await client.login(credentials);
+  httpGet.mockClear();
+  httpGet.mockResolvedValueOnce({ status: 200, headers: {}, data:
+    '<table><tbody><tr><td>M101</td><td>Mathe</td><td></td><td>5</td><td>1,3</td><td></td></tr></tbody></table>' });
+  const dashboard = await client.loadDashboard();
+  expect(dashboard.modules[0].grade).toBe('1,3');
+  expect(httpGet).toHaveBeenCalledOnce();
+  expect(httpGet.mock.calls[0][0].url).toContain('STUDENT_RESULT');
+  httpGet.mockResolvedValueOnce({ status: 503, data: 'Unavailable', headers: {} });
+  await expect(client.loadDashboard()).rejects.toMatchObject({ reason: 'network' });
+});
+
+it('resolves missing overview links by module code only on demand and reuses the semester page', async () => {
+  const client = new DualisClient('RV');
+  await client.login(credentials);
+  httpGet.mockClear();
+  const page = (data: string) => ({ data, headers: {}, status: 200 });
+  const module = { id: 'M101', name: 'Mathe', grade: '1,7', credits: '5', passed: true };
+  httpGet.mockResolvedValueOnce(page('<select id="semester"><option value="24">WS</option></select>'))
+    .mockResolvedValueOnce(page(`<table><tr><td>M101</td><td>Mathe</td><td>1,7</td><td>5</td><td>bestanden</td>
+       <td><a href="/scripts/mgrqispi.dll?PRGNAME=DETAILS&ARGUMENTS=-N${TOKEN}">Details</a></td></tr></table>`))
+    .mockResolvedValueOnce(page('<table><tr><td>WS</td><td>Statistik</td><td></td><td>1,3</td></tr></table>'));
+  expect(await client.loadModuleExams(module)).toMatchObject([{ name: 'Statistik', grade: '1,3' }]);
+  expect(httpGet.mock.calls[2][0].url).toContain('PRGNAME=DETAILS');
+  expect(await client.loadModuleExams({ ...module, id: 'M102' })).toEqual([]);
+  expect(httpGet).toHaveBeenCalledTimes(3);
 });

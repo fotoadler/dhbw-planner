@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ProfileMember, ProfileTransfer } from '../../functions/src/model';
+import type { ProfileMember, ProfileTransfer } from './shared/model';
 import { feedCall } from './client';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { LoadState } from './LoadState';

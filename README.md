@@ -2,11 +2,11 @@
 
 DHBW Planner ist eine schlanke, plattformübergreifende App für Studierende der DHBW. Stundenpläne können entweder geführt über Standort, Studiengang und Kurs aus der öffentlichen DHBW-API ausgewählt oder weiterhin über einen persönlichen Rapla-Link eingebunden werden. Die App bereitet beide Quellen als Tages-, Wochen- und Monatsansicht auf, ergänzt lokale Erinnerungen und bietet zusätzlich eine Dualis-Ansicht für Noten und Prüfungen.
 
-Die App arbeitet ohne eigenes Backend. Rapla- und Dualis-Daten werden direkt vom Gerät aus abgerufen; gespeicherte Einstellungen und der Stundenplan-Cache liegen lokal auf dem Gerät.
+Der Campus-Feed nutzt einen eigenen Dienst. Rapla- und Dualis-Daten werden direkt vom Gerät aus abgerufen; gespeicherte Einstellungen und der Stundenplan-Cache liegen lokal auf dem Gerät.
 
 ## Status
 
-Store-Stände: [iOS 1.6.0](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android 1.6.1](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
+Quellstand **1.6.5 (Build 80)** für [iOS](https://apps.apple.com/de/app/dhbw-planner/id6791134218) und [Android](https://play.google.com/store/apps/details?id=de.dhbw.raplaplan). Änderungen stehen im [Changelog](CHANGELOG.md), Buildnummern in [STORE_RELEASE.md](STORE_RELEASE.md).
 
 DHBW Planner ist keine offizielle App der DHBW.
 
@@ -48,6 +48,8 @@ Native Projekte synchronisieren:
 ```bash
 npm run sync
 ```
+
+Für den regulären iOS-Build wird die lokale Firebase-Konfiguration unter `ios/App/App/GoogleService-Info.plist` benötigt. Der Android-Build funktioniert auch ohne `android/app/google-services.json`. Weitere Hinweise stehen unter [Campus-Feed](docs/CAMPUS_FEED.md).
 
 iOS öffnen:
 
@@ -93,7 +95,7 @@ In den Einstellungen kann außerdem festgelegt werden, ob der Kalender beim Öff
 
 Am Samstag und Sonntag zeigt die Wochenansicht immer beide Wochenendtage. Unter der Woche bleiben Samstag beziehungsweise Sonntag sichtbar, sobald dort ein geladener Termin liegt – auch ein Ganztagshinweis oder ein Termin eines ausgeblendeten Moduls. Nur leere Wochenendtage werden ausgeblendet. Dieselbe Regel gilt für die Tagesleiste und Tagesnavigation. Der heutige Tag und die Sichtbarkeit aktualisieren sich in Berliner Ortszeit, auch nach Mitternacht oder beim Zurückkehren zur App.
 
-Der öffentliche Quellcode enthält die App und gemeinsam genutzte Feed-Datentypen. Der Betrieb des Feed-Backends und des Admin-Portals ist davon getrennt; ein lokaler Build verbindet sich ohne eigene Firebase-Konfiguration nicht mit dem Feed.
+Die App benötigt für den Campus-Feed eine eigene Firebase-Konfiguration. Dieses Repository enthält den App-Client mit den benötigten Feed-Datentypen.
 
 ## Datenschutz
 
@@ -105,11 +107,11 @@ Abgleichsregeln, lokale Prüfergebnisse und noch erforderliche Geräteprüfungen
 
 Kurzfassung:
 
-- Kein Tracking
-- Kein eigenes Backend
+- Die [Nutzungsstatistik](docs/PRIVACY.md#nutzungsstatistik) erfasst Installationen nach Standort, Studiengang, Kurs und abonnierten Kanälen.
+- Rapla und Dualis werden direkt vom Gerät abgerufen.
 - Rapla-Link bzw. API-Kursauswahl, Stundenplan-Cache, Mensa-Cache, ausgeblendete Module, das lokale Dozenten-Verzeichnis und optionale Dualis-Einstellungen werden lokal gespeichert
 - Dualis-Passwörter bleiben ohne „Angemeldet bleiben“ im Arbeitsspeicher; mit der freiwilligen Option werden die Zugangsdaten auf iOS/Android im nativen Secure Storage gespeichert
-- Netzwerkzugriffe gehen an Rapla, Dualis, die öffentliche API unter `api.dhbw.app`, Mensa-Anbieter und das jeweilige Webmail-System
+- Netzwerkzugriffe gehen an Rapla, Dualis, die öffentliche API unter `api.dhbw.app`, Mensa-Anbieter, das jeweilige Webmail-System und die Firebase-Dienste für den Campus-Feed
 
 Details stehen in [docs/PRIVACY.md](docs/PRIVACY.md).
 

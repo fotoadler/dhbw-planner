@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROFILE_NEW_MS } from '../functions/src/model';
+import { PROFILE_NEW_MS } from '../src/feed/shared/model';
 import { isNewCampusProfile, updateCampusVisit } from '../src/feed/useCampusProfileNotice';
 
 const now = 1_800_000_000_000;

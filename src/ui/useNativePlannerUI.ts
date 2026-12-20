@@ -77,7 +77,7 @@ type NativePlannerModel = {
   textScale: number;
   header: Header | null;
   tabs: { selected: PlannerTab | null; visible: boolean; mailLabel?: string; feedEnabled?: boolean; blocked: boolean; mensaBackground: boolean; feedAccountOpen?: boolean };
-  settings: (ReturnType<typeof settingsPresentation> & { raplaError: boolean; restoreBusy: boolean; restoreMessage: string; usageAvailable?: boolean; dualisProtection?: boolean; dualisProtectionMessage: string }) | null;
+  settings: (ReturnType<typeof settingsPresentation> & { raplaError: boolean; restoreBusy: boolean; restoreMessage: string; dualisProtection?: boolean; dualisProtectionMessage: string }) | null;
   modules: (NativeModulesModel & { courseLabel?: string }) | null;
   settingsPreviewVisible: boolean;
 };

@@ -89,13 +89,33 @@ function isDualisRoute(value: string, endpoint: string, pathname: string): boole
 
 export function parseStudySummary(html: string): DualisStudySummary {
   const doc = parseHtml(html);
-  const bodies = Array.from(doc.querySelectorAll('tbody'));
-  const creditsBody = bodies[0];
-  const gpaBody = bodies[1];
-
+  // Extra tables (e.g. Zusatzmodule) must not change which totals we read.
+  const rows = Array.from(doc.querySelectorAll('tr'))
+    .filter(row => /GPA|Credits|Summe/i.test(row.firstElementChild?.textContent ?? '') && !row.querySelector('table'))
+    .map(row => Array.from(row.children, elementText));
+  const valueFor = (label: RegExp) => {
+    const cells = rows.find(row => label.test(row[0] ?? ''));
+    if (!cells) return null;
+    const value = cells.find(cell => /^\d+(?:[.,]\d+)?$/.test(cell));
+    return parseNumber(value ?? cells[0].split(':')[1]);
+  };
+  const totalRow = rows.findIndex(row => /^(?:Erforderliche|Benotete) Credits\b/i.test(row[0] ?? ''));
+  const sum = rows.slice(0, totalRow < 0 ? rows.length : totalRow).reverse()
+    .find(row => /^Summe\b/i.test(row[0]) && !/Zusatzmodule/i.test(row[0]));
+  // Older layouts use different headings but the same two summary blocks.
+  const bodies = doc.querySelectorAll('tbody');
+  const legacyGpa = bodies[1]?.querySelectorAll('tr');
+  const legacyCredits = bodies[0]?.querySelectorAll('tr');
+  const last = legacyCredits?.[legacyCredits.length - 1];
+  const previous = legacyCredits?.[legacyCredits.length - 2];
+  const gpaAt = (index: number) => parseNumber(elementText(legacyGpa?.[index]?.querySelectorAll('th')[1]));
   return {
-    ...parseGpa(gpaBody),
-    ...parseCredits(creditsBody),
+    gpaTotal: valueFor(/^(?:Gesamt[- ]GPA|GPA gesamt)\b/i) ?? gpaAt(0),
+    gpaMainModules: valueFor(/^(?:Hauptfach[- ]GPA|GPA Hauptmodule|Hauptmodul[- ]GPA)\b/i) ?? gpaAt(1),
+    creditsTotal: valueFor(/^(?:Erforderliche|Benotete) Credits\b/i) ??
+      parseNumber(elementText(last?.children[0]).split(':')[1]),
+    creditsGained: parseNumber(sum?.slice(1).find(cell => /^\d+(?:[.,]\d+)?$/.test(cell))) ??
+      (previous && !/Zusatzmodule/i.test(elementText(previous)) ? parseNumber(elementText(previous.children[2])) : null),
   };
 }
 
@@ -168,7 +188,7 @@ export function parseModules(html: string, source: ModuleSource, endpoint = DUAL
 
     // Nur echte Module: Spalte 1 muss ein Modulcode sein (kein Programm-/Summenname).
     const id = elementText(cells[0]);
-    if (!MODULE_CODE_RE.test(id)) continue;
+    if (!MODULE_CODE_RE.test(id) || /^(?:Semester-GPA|Summe|Gesamt|Nr)$/i.test(id)) continue;
 
     const name = elementText(cells[1]);
     let grade: string;
@@ -190,7 +210,7 @@ export function parseModules(html: string, source: ModuleSource, endpoint = DUAL
       grade: grade === 'noch nicht gesetzt' ? '' : grade,
       credits,
       passed,
-      detailsUrl: extractDetailsUrl(cells[5] ?? cells[1], endpoint),
+      detailsUrl: extractDetailsUrl(row, endpoint),
     });
   }
 
@@ -204,37 +224,77 @@ export function parseSemester(html: string, name: string, endpoint = DUALIS_ENDP
 export function parseExams(html: string): DualisExam[] {
   const doc = parseHtml(html);
   const exams: DualisExam[] = [];
-  let attempt = '';
-  let moduleName = '';
+  for (const table of Array.from(doc.querySelectorAll('table'))) {
+    const headers = Array.from(table.querySelectorAll(':scope > thead > tr:last-child > *, :scope > tbody > tr:first-child > th'), elementText);
+    if (headers.some(text => /^(?:Unit-Nr|Unit-Name|Aktive Teilnahme|Veranstaltung)/i.test(text))) continue;
+    const gradeIndex = headers.findIndex(text => /^(?:Note|Teilnote|Grade)$/i.test(text));
+    const scoreIndex = headers.findIndex(text => /^(?:Punkte|Points)\b/i.test(text));
+    const maximumIndex = headers.findIndex(text => /^(?:Max(?:imal)?\.?\s*Punkte|Punkte möglich|Max\.? Points)$/i.test(text));
+    const assessmentIndex = headers.findIndex(text => /^Bewertung$/i.test(text));
+    let attempt = '';
+    let moduleName = '';
+    let hasParentExam = false;
+    for (const row of Array.from(table.querySelectorAll(':scope > tbody > tr'))) {
+      if (row.querySelector('table')) continue;
+      const level01 = row.matches('.level01') ? row : row.querySelector('.level01');
+      if (level01) {
+        hasParentExam = false;
+        attempt = elementText(level01);
+        moduleName = '';
+        continue;
+      }
 
-  for (const row of Array.from(doc.querySelectorAll('tbody tr'))) {
-    const level01 = row.querySelector('.level01');
-    if (level01) {
-      attempt = cleanText(level01.textContent);
-      continue;
+      const level02 = row.matches('.level02') ? row : row.querySelector('.level02');
+      if (level02) {
+        hasParentExam = false;
+        moduleName = elementText(level02);
+        continue;
+      }
+
+      if (row.matches('.subhead, .tbsubhead')) continue;
+      const cells = Array.from(row.children).filter(cell => cell.matches('td'));
+      const marked = cells.filter(cell => cell.matches('.tbdata'));
+      const data = marked.length >= 4 ? marked : cells;
+      if (data.length < 4) continue;
+
+      const semester = elementText(data[0]);
+      const name = elementText(data[1]);
+      if (!name || /^(?:Gesamt|Summe)\b/i.test(semester)) continue;
+      // CampusNet merges the first two header columns in the semester cell.
+      const column = (index: number) => elementText(cells.find(cell => {
+        index -= (cell as HTMLTableCellElement).colSpan;
+        return index < 0;
+      }));
+      const points = scoreIndex >= 0 ? column(scoreIndex) : '';
+      const grade = gradeIndex >= 0 ? column(gradeIndex)
+        : assessmentIndex >= 0 ? column(assessmentIndex) : elementText(data[3]);
+      // Strukturelle Teilmodul-Zeilen (Modulcode in Spalte 1, keine Note) auslassen —
+      // sichtbar bleiben nur echte Prüfungsleistungen mit Note/Punkten.
+      if ((!grade || /^[-–—]$/.test(grade)) && !points) {
+        if (/^[\w-]+[._]\w+$/.test(elementText(data[0])) && elementText(data[1])) moduleName = elementText(data[1]);
+        continue;
+      }
+      if (!points && !marked.length && !row.matches('.tbdata') &&
+          !/^(?:\d|bestanden|nicht bestanden|[+−-]|m\.?e\.?)/i.test(grade)) continue;
+
+      // The same Bewertung column contains both the exam grade and points
+      // underneath it. A small score (e.g. 3 points) is not a German grade.
+      const component = gradeIndex < 0 && (scoreIndex >= 0 || /\d+\s*(?:Pkt|Punkte)\b/i.test(name) ||
+        (hasParentExam && !semester && !elementText(data[2]) && !/\d\s*%/.test(name)));
+      const score = points || (component ? grade : '');
+      const maximum = maximumIndex >= 0 ? column(maximumIndex)
+        : name.match(/(?:\(\s*|_)(\d+(?:[.,]\d+)?)\s*(?:Pkt\.?|Punkte)\s*\)?$/i)?.[1];
+      if (semester && !component) hasParentExam = true;
+      exams.push({
+        semester,
+        name,
+        moduleName,
+        attempt,
+        grade: component ? '' : grade,
+        ...(score ? { points: score } : {}),
+        ...(score && maximum ? { maxPoints: maximum } : {}),
+      });
     }
-
-    const level02 = row.querySelector('.level02');
-    if (level02) {
-      moduleName = cleanText(level02.textContent);
-      continue;
-    }
-
-    const data = Array.from(row.querySelectorAll('.tbdata'));
-    if (data.length < 4) continue;
-
-    const grade = elementText(data[3]);
-    // Strukturelle Teilmodul-Zeilen (Modulcode in Spalte 1, keine Note) auslassen —
-    // sichtbar bleiben nur echte Prüfungsleistungen mit Note/Punkten.
-    if (!grade || grade === '–') continue;
-
-    exams.push({
-      semester: elementText(data[0]),
-      name: elementText(data[1]),
-      moduleName,
-      attempt,
-      grade,
-    });
   }
 
   return exams;
@@ -319,33 +379,32 @@ function parseNumber(value: string | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function parseCredits(body: Element | undefined): Pick<DualisStudySummary, 'creditsGained' | 'creditsTotal'> {
-  const rows = body ? Array.from(body.querySelectorAll('tr')) : [];
-  const last = rows[rows.length - 1];
-  const beforeLast = rows[rows.length - 2];
-  const totalParts = cleanText(last?.children[0]?.textContent).split(':');
-  const totalText = totalParts[totalParts.length - 1];
-  const gainedText = cleanText(beforeLast?.children[2]?.textContent);
-  return {
-    creditsGained: parseNumber(gainedText),
-    creditsTotal: parseNumber(totalText),
-  };
-}
-
-function parseGpa(body: Element | undefined): Pick<DualisStudySummary, 'gpaMainModules' | 'gpaTotal'> {
-  const rows = body ? Array.from(body.querySelectorAll('tr')) : [];
-  return {
-    gpaTotal: parseNumber(cleanText(rows[0]?.querySelectorAll('th')[1]?.textContent)),
-    gpaMainModules: parseNumber(cleanText(rows[1]?.querySelectorAll('th')[1]?.textContent)),
-  };
-}
-
-function extractDetailsUrl(element: Element | undefined, endpoint: string): string | undefined {
-  if (!element) return undefined;
-  const source = Array.from(element.querySelectorAll<HTMLElement>('[onclick]'))
-    .map((button) => button.getAttribute('onclick') ?? '')
-    .concat(element.innerHTML)
-    .join(' ');
-  const url = source.match(/dl_popUp\((?:"|'|&quot;)(.+?)(?:"|'|&quot;)/)?.[1];
-  return url ? absoluteUrl(decodeHtml(url), endpoint) : undefined;
+function extractDetailsUrl(row: Element, endpoint: string): string | undefined {
+  // CampusNet can put the popup on the module name, in a script or in the action column.
+  // Read literal links only. Never execute the page's handlers or send cookies off-site.
+  const candidates: string[] = [];
+  for (const node of [row, ...row.querySelectorAll('[href], [onclick], script, [data-href], [data-url]')]) {
+    for (const value of [node.getAttribute('onclick'), node.getAttribute('href'),
+      node.getAttribute('data-href'), node.getAttribute('data-url'), node.matches('script') && node.textContent]) {
+      if (!value) continue;
+      const source = decodeHtml(value).replace(/\\(['"/])/g, '$1');
+      for (const match of source.matchAll(/(?:dl_popup|window\.open)\s*\(\s*['"]([^'"]+)['"]/gi)) {
+        candidates.unshift(match[1]);
+      }
+      if (node.matches('script')) {
+        for (const match of source.matchAll(/['"]([^'"]*mgrqispi\.dll\?[^'"]+)['"]/gi)) candidates.push(match[1]);
+      } else candidates.push(source);
+    }
+  }
+  for (const value of candidates) {
+    try {
+      const url = new URL(value, endpoint + '/scripts/');
+      const program = url.searchParams.get('PRGNAME') ?? '';
+      if (url.origin === new URL(endpoint).origin && !url.username && !url.password &&
+          /^\/scripts\/mgrqispi\.dll$/i.test(url.pathname) &&
+          /(?:DETAIL|RESULT|EXAM|GRADE|LEISTUNG)/i.test(program) &&
+          !/^(?:STUDENT_RESULT|COURSERESULTS)$/i.test(program)) return url.href;
+    } catch { /* Ignore invalid links and try the remaining candidates. */ }
+  }
+  return undefined;
 }

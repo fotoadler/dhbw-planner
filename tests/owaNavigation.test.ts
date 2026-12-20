@@ -97,6 +97,51 @@ describe('Outlook section changes', () => {
     expect(messages).toEqual(['inbox', 'calendar', '']);
   });
 
+  it.each(['/owa/auth.owa', 'https://other.test/owa/auth.owa'])('marks only the same-origin OWA login for AutoFill (%s)', action => {
+    const { window, messages } = outlook('/owa/auth/logon.aspx');
+    window.document.body.innerHTML = `<form name="logonForm" action="${action}" method="POST" autocomplete="off">
+      <input name="username"><input name="password" type="password"></form>`;
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    const form = window.document.forms[0];
+    const internal = action.startsWith('/');
+    expect(form.getAttribute('autocomplete')).toBe(internal ? 'on' : 'off');
+    expect(form.querySelector('input')?.autocomplete).toBe(internal ? 'username' : '');
+    expect(form.querySelector<HTMLInputElement>('input[type=password]')?.autocomplete).toBe(internal ? 'current-password' : '');
+    expect(messages).toEqual([]);
+  });
+
+  it('offers DOMAB only for a campus ID or RV student address and leaves the password and submission alone', () => {
+    const { window, messages } = outlook('/owa/auth/logon.aspx');
+    window.document.body.innerHTML = '<form name="logonForm" action="/owa/auth.owa" method="POST"><input name="username"><input name="password" type="password"></form>';
+    window.document.dispatchEvent(new window.Event('DOMContentLoaded'));
+    const form = window.document.forms[0];
+    const submit = vi.fn((event: Event) => event.preventDefault());
+    form.addEventListener('submit', submit);
+    const user = form.querySelector('input')!;
+    const password = form.querySelector<HTMLInputElement>('input[type=password]')!;
+    const button = form.querySelector('button')!;
+    password.value = 'unchanged';
+    for (const value of ['', 'DOMAB\\id', 'domab\\id', 'OTHER\\id', 'test@example.org', 'test@it.dhbw-ravensburg.de']) {
+      user.value = value;
+      user.dispatchEvent(new window.Event('input'));
+      expect(button.style.display).toBe('none');
+      button.click();
+      expect(user.value).toBe(value);
+    }
+    for (const value of ['Name.Test-24', 'Name.Test-24@stud.dhbw-ravensburg.de']) {
+      user.value = value;
+      user.dispatchEvent(new window.Event('change'));
+      expect(button.style.display).toBe('block');
+      expect(user.value).toBe(value);
+      button.click();
+      expect(user.value).toBe('DOMAB\\Name.Test-24');
+      expect(button.style.display).toBe('none');
+    }
+    expect(password.value).toBe('unchanged');
+    expect(submit).not.toHaveBeenCalled();
+    expect(messages).toEqual([]);
+  });
+
   it('does not establish the navigation from an unauthenticated page or a hash alone', () => {
     const login = outlook('/owa/auth/logon.aspx#path=/mail');
     expect(login.navigation).toBeUndefined();

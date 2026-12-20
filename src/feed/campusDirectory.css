@@ -1,0 +1,34 @@
+.feed-campus-toggle, .feed-campus-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 2px;
+  text-align: left;
+  font-weight: 600;
+  color: var(--ink);
+}
+.feed-campus-browser > .feed-campus-toggle {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  padding-inline: 0 10px;
+}
+.feed-campus-toggle::after {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px 0 2px;
+  border-right: 1.6px solid var(--ink-3);
+  border-bottom: 1.6px solid var(--ink-3);
+  transform: rotate(-45deg);
+}
+.feed-campus-toggle[aria-expanded="true"]::after { transform: rotate(45deg) translate(-1px, -1px); }
+.feed-campus-toggle:disabled::after { visibility: hidden; }
+.feed-campus-toggle:disabled { color: var(--ink-3); opacity: 1; }
+.feed-campus-toggle span { overflow-wrap: anywhere; }
+.feed-campus-toggle small { margin-left: auto; white-space: nowrap; font-weight: 400; font-variant-numeric: tabular-nums; }
+.feed-campus-group { min-width: 0; }
+.feed-campus-group + .feed-campus-group { border-top: 1px solid var(--line); }

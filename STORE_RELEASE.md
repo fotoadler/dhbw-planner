@@ -16,7 +16,27 @@ Die Änderungen stehen im [Changelog](CHANGELOG.md). Informationen zu Käufen un
 
 Hinweise zur Watch-Einbettung und zum Abgleich stehen unter [Apple Watch](docs/WATCH_APPS.md).
 
-## Vorbereitung für 1.6.3
+## Builds für 1.6.5
+
+| Plattform | Version | Build |
+| --- | --- | --- |
+| iOS | 1.6.5 | 80 |
+| Android | 1.6.5 | 80 |
+
+Die Änderungen an Dualis, Mail und Campus-Feed stehen im [Changelog](CHANGELOG.md#165).
+
+## Builds für 1.6.4
+
+| Plattform | Version | Build |
+| --- | --- | --- |
+| iOS | 1.6.4 | 79 |
+| Android | 1.6.4 | 79 |
+
+Store-Versionshinweis: Darstellungsfehler beim Schließen des Update-Hinweises und beim Öffnen des Terminmenüs behoben.
+
+Der Hinweis in der App bündelt die Terminmarkierungen, den Mail-Tab und die Dualis-Funktionen.
+
+## Builds für 1.6.3
 
 | Plattform | Version | Build |
 | --- | --- | --- |
@@ -34,7 +54,7 @@ Hinweise zur Watch-Einbettung und zum Abgleich stehen unter [Apple Watch](docs/W
 | iOS | 1.6.2 | 77 | Apple-Distribution-IPA mit Watch-App und Widgets |
 | Android | 1.6.2 | 77 | Android App Bundle mit Play-Uploadsignatur |
 
-Die App meldet die Installationsstatistik wie in den veröffentlichten Versionen automatisch im Hintergrund. Die Seite in den Einstellungen beschreibt die Auswertung.
+Die App meldet die Installationsstatistik wie in den veröffentlichten Versionen automatisch im Hintergrund.
 
 ### Was ist neu?
 
@@ -68,7 +88,8 @@ Quellstand von 1.5.5 ist `5e33d4b5`. Die [Store-Aufnahmen](app-store-screenshots
 3. Änderungen und Buildnummern in `CHANGELOG.md` und dieser Datei aktualisieren. Store-Aufnahmen bei sichtbaren UI-Änderungen erneuern; nur Beispieldaten verwenden.
 4. Native Funktionen auf beiden Plattformen prüfen. Für Käufe Store-Testkonten verwenden; insbesondere Erstkauf, Wiederholung, Abbruch, ausstehende Zahlung und Wiederherstellung berücksichtigen. Prüfumfang: [Android-Käufe](docs/ANDROID_IAP_QA.md), [Widgets](src/widgets/README.md).
 5. Signierte Pakete erstellen und Versionsnummern sowie enthaltene Web-Assets prüfen. Signierschlüssel und Zugangsdaten gehören nicht ins Repository.
-6. Pakete in die bestehenden Store-Einträge hochladen. Verarbeitung, Review-Einreichung und Veröffentlichung jeweils separat prüfen. Die gewünschte automatische oder manuelle Veröffentlichung pro Release einstellen.
+6. Christian vor jedem Store-Upload fragen, was der Update-Hinweis in der App anzeigen soll. Den konkreten In-App-Text vorlegen und seine Freigabe abwarten. Das gilt auch, wenn kein Hinweis erscheinen soll.
+7. Pakete in die bestehenden Store-Einträge hochladen. Verarbeitung, Review-Einreichung und Veröffentlichung jeweils separat prüfen. Die gewünschte automatische oder manuelle Veröffentlichung pro Release einstellen.
 
 ### Android
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PROFILE_NEW_MS, type Campus } from '../../functions/src/model';
+import { PROFILE_NEW_MS, type Campus } from './shared/model';
 import { feedCall } from './client';
 
 export type CampusVisit = { checkedAt: number; noticeAt: number; dismissedAt: number; ownedCheckedAt?: number; campusOnly?: true };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CalendarRegistration, Viewer } from '../../functions/src/model';
+import type { CalendarRegistration, Viewer } from './shared/model';
 import { feedCall, feedError } from './client';
 
 type Identity = { uid: string; anonymous: boolean; email: string | null; displayName?: string | null; verified: boolean };

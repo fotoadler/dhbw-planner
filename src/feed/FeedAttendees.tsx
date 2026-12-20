@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { Attendee, Post } from '../../functions/src/model';
+import type { Attendee, Post } from './shared/model';
 import { feedCall } from './client';
 import { FeedMessage, useFeedAction } from './FeedForms';
 import { LoadState } from './LoadState';

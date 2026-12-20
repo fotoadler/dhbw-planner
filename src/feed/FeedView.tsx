@@ -1,5 +1,5 @@
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAMPUS_NAMES, type Campus, type FeedCourse, type Post, type Profile, type SafetyTarget } from '../../functions/src/model';
+import { CAMPUS_NAMES, type FeedCourse, type Post, type Profile, type SafetyTarget } from './shared/model';
 import { FeedCourseReviews } from './FeedCourseReviews';
 import { CourseDiscoveryRow } from './CourseDiscoveryRow';
 import { ChannelMenu } from './ChannelMenu';
@@ -23,7 +23,8 @@ import { FeedReviews } from './FeedReviews';
 import { LoadState } from './LoadState';
 import { useResource } from './useResource';
 import { usePosts } from './usePosts';
-import { isNewCampusProfile, useCampusProfileNotice } from './useCampusProfileNotice';
+import { CampusDirectory } from './CampusDirectory';
+import { useCampusProfileNotice } from './useCampusProfileNotice';
 import { removeFeedPushDevice, useFeedNotifications } from './useFeedNotifications';
 import { useFeedSlide } from './useFeedSlide';
 import { BlockedSubjects, DeleteAccountForm, PublishingRules, SubjectBlockForm, SubjectReportForm } from './CommunitySafety';
@@ -57,7 +58,7 @@ const ACCOUNT_ROOT: AccountRoute = { name: 'menu' };
 const ACCOUNT_TITLE: Record<AccountRoute['name'], string> = {
   menu: 'Feed', account: 'Konto', apply: 'Öffentlichen Kanal beantragen', login: 'Anmelden',
   reviews: 'Kanalanträge', archive: 'Archiv', edit: 'Kanal bearbeiten', register: 'Konto erstellen', profileList: 'Meine Kanäle',
-  courses: 'Meine Kurse', applyCourses: 'Kursrechte beantragen', team: 'Mitwirkung',
+  courses: 'Schreibrechte für Kurse', applyCourses: 'Schreibrechte beantragen', team: 'Mitwirkung',
   attendees: 'Anmeldungen', signup: 'Zum Termin anmelden', enablePush: 'Feed-Mitteilungen', notifications: 'Feed-Mitteilungen',
   report: 'Beitrag melden', password: 'Passwort ändern', reportSubject: 'Melden', blockSubject: 'Blockieren',
   verifyEmail: 'E-Mail bestätigen', offerPasskey: 'Passkey einrichten',
@@ -99,14 +100,11 @@ export const FeedView = forwardRef<FeedNavigation, {
   const [inProgress, setInProgress] = useState<Set<string>>(new Set());
   const [interactionError, setInteractionError] = useState('');
   const [sheetError, setSheetError] = useState('');
-  const [discovered, setDiscovered] = useState<{ campus: Campus; list: Profile[]; after: string | null }>();
-  const discoveryAction = useFeedAction();
   const route = stack[stack.length - 1];
   const accountId = account.identity?.uid;
   const homeCampus = site && Object.prototype.hasOwnProperty.call(CAMPUS_NAMES, site) ? initialCampus(site) : undefined;
   const campus = homeCampus;
   const newProfiles = useCampusProfileNotice(active && mode === 'feed', accountId, homeCampus, now, noticeRevision);
-  const directory = discovered?.campus === campus ? discovered : undefined;
   const courseKey = calendarCourse?.key;
   const loadCourseName = useCallback(() => feedCall('courseDisplayName', { courseKey }), [courseKey]);
   const courseName = useResource(!!courseKey && !!accountId && active && mode === 'discover', loadCourseName, true).value;
@@ -128,8 +126,8 @@ export const FeedView = forwardRef<FeedNavigation, {
   const setup = managed.find(entry => entry.setupRequired);
   const promptedSetup = useRef<string | null>(null);
   const feed = usePosts(started && !!account.viewer && courseReady,
-    JSON.stringify([accountId, 'feed', [...following].sort(), courseKey, campus, visibilityRevision]), reload, undefined, courseKey,
-    active && !requestedPost && route.name === 'home' && mode === 'feed' && !accountOpen, campus);
+    JSON.stringify([accountId, 'all-followed', [...following].sort(), courseKey, visibilityRevision]), reload, undefined, courseKey,
+    active && !requestedPost && route.name === 'home' && mode === 'feed' && !accountOpen);
   const pop = () => {
     setMessage('');
     setInteractionError('');
@@ -224,20 +222,6 @@ export const FeedView = forwardRef<FeedNavigation, {
     if (!account.identity) void account.refresh(true);
   }, [active, account.initialized, account.identity, account.refresh, started]);
   useEffect(() => { setMarked({}); }, [accountId]);
-  const loadDiscovery = useCallback(async (after: string | null) => {
-    if (!campus) return undefined;
-    const result = await feedCall('profiles', { campus, after, includeRecent: !after });
-    return { campus, list: mergeDirectoryProfiles(result.recent ?? [], result.list), after: result.after };
-  }, [campus]);
-  useEffect(() => {
-    if (!active || mode !== 'discover' || !accountId || !campus) return;
-    let current = true;
-    setDiscovered(undefined);
-    discoveryAction.setError('');
-    void loadDiscovery(null).then(result => { if (current) setDiscovered(result); }, cause => { if (current) discoveryAction.setError(feedError(cause)); });
-    return () => { current = false; };
-  }, [active, mode, accountId, campus, loadDiscovery, visibilityRevision]);
-
   async function interact(key: string, task: () => Promise<void>, onError: (message: string) => void = setInteractionError) {
     if (inProgress.has(key)) return;
     setInProgress(current => new Set(current).add(key));
@@ -347,10 +331,6 @@ export const FeedView = forwardRef<FeedNavigation, {
 
   const renderHome = (shown: boolean) => {
     const loading = <LoadState loading={!account.error} error={account.error} retry={() => void account.refresh(true)} />;
-    const rows = (regional: boolean) => directory?.list.filter(entry =>
-      (entry.campuses !== 'all' && entry.campuses.length === 1) === regional)
-      .sort((a, b) => (isNewCampusProfile(b.newAt, now) ? b.newAt! : 0) - (isNewCampusProfile(a.newAt, now) ? a.newAt! : 0))
-      .map(entry => row(entry, { recent: isNewCampusProfile(entry.newAt, now), showCampus: !regional }));
     return <FeedHomePager mode={mode} onChange={setMode} feedRef={setFeedScroll} iosNative={iosNative && shown}
         notice={<>
           {mode === 'feed' && newProfiles.visible && homeCampus && <div className="feed-discovery-notice">
@@ -375,31 +355,15 @@ export const FeedView = forwardRef<FeedNavigation, {
             </div>}
             <Sentinel scroller={feedScroll} active={shown && mode === 'feed' && feed.more && !feed.pending && !feed.error} load={feed.load} />
         </> : loading}
-        discover={account.viewer ? campus ? <>
+        discover={account.viewer ? <>
             {primaryCourse && <CourseDiscoveryRow course={primaryCourse}
               open={() => open({ name: 'course', course: primaryCourse })}
               bellActive={pushEnabled && !mutedCourses.includes(primaryCourse.key)}
               busy={inProgress.has('push-course:' + primaryCourse.key)}
               toggleBell={() => toggleCourseBell(primaryCourse)} />}
-            <p className="feed-campus-heading"><FeedIcon kind="pin" />{CAMPUS_NAMES[campus]}</p>
-            <LoadState loading={!directory} error={discoveryAction.error} retry={() => void discoveryAction.perform(async () => {
-              setDiscovered(await loadDiscovery(null));
-            })}>
-              {directory && <>
-                <h3>Am Campus</h3>
-                <div className="feed-panel feed-directory">{rows(true)}</div>
-                {directory.list.some(entry => entry.campuses === 'all' || entry.campuses.length > 1) && <>
-                  <h3>Standortübergreifend</h3>
-                  <div className="feed-panel feed-directory">{rows(false)}</div>
-                </>}
-                {directory.after && <button type="button" className="feed-button" disabled={discoveryAction.busy} onClick={() => void discoveryAction.perform(async () => {
-                  const next = await loadDiscovery(directory.after);
-                  setDiscovered(current => next && current?.campus === next.campus && current.after === directory.after
-                    ? { ...next, list: mergeDirectoryProfiles(current.list, next.list) } : current);
-                })}>Weitere Kanäle</button>}
-              </>}
-            </LoadState>
-        </> : <p className="feed-muted">Wähle in den Kalendereinstellungen deinen Standort, um Kanäle zu entdecken.</p> : loading} />;
+            <CampusDirectory key={JSON.stringify([accountId, campus, visibilityRevision, profileRevisions])}
+              active={active && mode === 'discover' && !!accountId} campus={campus} following={following} now={now} row={row} />
+          </> : loading} />;
   };
 
   const renderProfile = (id: string, scroller: HTMLDivElement | null, shown: boolean) =>
@@ -508,11 +472,13 @@ export const FeedView = forwardRef<FeedNavigation, {
         </>;
       case 'courses':
         return <>
-          <button type="button" className="feed-button feed-primary" onClick={() => openAccount({ name: 'applyCourses' })}>Kursrechte beantragen</button>
-          {approvedCourses.length ? <ul className={sheetStyles.list}>{approvedCourses.map(course => <li key={course.key}>
+          <p>Schreibrechte sind für Sekretariate gedacht, die Mitteilungen an ihre Kurse senden.</p>
+          <p><strong>Du studierst?</strong> Sobald du deinen Kurs in den Kalendereinstellungen auswählst, erhältst du seine Beiträge automatisch im Feed. Du brauchst dafür keinen Antrag.</p>
+          <button type="button" className="feed-button feed-primary" onClick={() => openAccount({ name: 'applyCourses' })}>Schreibrechte beantragen</button>
+          {approvedCourses.length > 0 && <ul className={sheetStyles.list}>{approvedCourses.map(course => <li key={course.key}>
             <SheetRow icon={<FeedIcon kind="calendar" />} title={course.name} subtitle={`${course.degree} · ${CAMPUS_NAMES[course.site]}`}
               onClick={() => openPublisher({ name: 'course', course })} />
-          </li>)}</ul> : <p className="feed-muted">Für dein Konto sind noch keine Kursrechte freigeschaltet.</p>}
+          </li>)}</ul>}
         </>;
       case 'team':
         return <>
@@ -528,12 +494,9 @@ export const FeedView = forwardRef<FeedNavigation, {
         }} />;
       case 'edit':
         return <FeedResource action="profile" id={view.id} accountId={accountId} revision={profileRevisions[view.id]} shown={shown}>
-          {data => <EditProfileForm profile={data} firstRun={view.firstRun} onDone={saved => {
+          {data => <EditProfileForm profile={data} firstRun={view.firstRun} onDone={() => {
             setProfileRevisions(current => ({ ...current, [view.id]: (current[view.id] ?? 0) + 1 }));
             if (view.firstRun) setNoticeRevision(value => value + 1);
-            setDiscovered(current => current && {
-              ...current, list: current.list.map(entry => entry.id === saved.id ? { ...saved, newAt: entry.newAt } : entry),
-            });
             void account.refresh();
             closeAccount();
             const notice = view.firstRun ? 'Dein Kanal ist bereit' : 'Kanal gespeichert';
@@ -563,7 +526,7 @@ export const FeedView = forwardRef<FeedNavigation, {
           closeAccount(); setStack([{ name: 'home' }]); setMode('feed'); setMessage('Meldung gesendet.');
         }} />;
         return <SubjectBlockForm target={view.target} onCancel={goBack} onDone={() => {
-          setDiscovered(undefined); setStack([{ name: 'home' }]); closeAccount();
+          setStack([{ name: 'home' }]); closeAccount();
           setMode('feed'); setMessage('Blockierung gespeichert.');
           void account.refresh();
         }} />;
@@ -632,10 +595,6 @@ export const FeedView = forwardRef<FeedNavigation, {
       back={accountStack.length > 1 ? goBack : undefined} slideRef={accountSlide.ref} />}
   </section>;
 });
-
-function mergeDirectoryProfiles(first: Profile[], second: Profile[]) {
-  return [...new Map([...first, ...second].map(profile => [profile.id, profile])).values()];
-}
 
 function routeKey(view: Route | AccountRoute, depth: number) {
   const id = 'id' in view ? view.id : 'post' in view ? view.post?.id : undefined;

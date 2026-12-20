@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
-import { CAMPUS_NAMES, type Campus } from '../../functions/src/model';
-import { USAGE_DAY_MS, USAGE_LABEL_PATTERN, USAGE_REPORT_GAP_DAYS, type UsageSelection } from '../../functions/src/usageModel';
+import { CAMPUS_NAMES, type Campus } from './shared/model';
+import { USAGE_DAY_MS, USAGE_LABEL_PATTERN, USAGE_REPORT_GAP_DAYS, type UsageSelection } from './shared/usageModel';
 import type { ApiSelection } from '../store/preferences';
 import { feedCall } from './client';
 import { feedEmulatorHost } from './config';
 
 const storageKey = 'campus-usage-v1';
-export const usageAvailable = Capacitor.isNativePlatform() || !!feedEmulatorHost;
+const usageAvailable = Capacitor.isNativePlatform() || !!feedEmulatorHost;
 
 type Checkpoint = { day: number; signature: string };
 type ReportingState = {

@@ -2,6 +2,19 @@
 
 Alle nennenswerten Änderungen werden hier dokumentiert.
 
+## 1.6.5
+
+- Dualis zeigt gespeicherte Noten sofort und aktualisiert sie im Hintergrund. Aufklappbare Module zeigen verfügbare Teilnoten und Punktwerte.
+- Die Anmeldung bei Dualis versucht nach einem vorübergehenden Fehler erneut, die Sitzung wiederherzustellen.
+- Externe Links aus E-Mails öffnen sich im Standardbrowser.
+- Unter „Entdecken“ lassen sich Kanäle weiterer Standorte aufklappen und abonnieren. Die App erläutert, wer Schreibrechte für Kursbeiträge beantragen kann.
+
+## 1.6.4
+
+- Die Kalenderauswahl rückt beim Schließen des Update-Hinweises an die richtige Stelle.
+- Menüpunkt und Detailseite der Nutzungsstatistik aus den App-Einstellungen entfernt.
+- Das Terminmenü öffnet ohne vorausgewählte Aktion. Online-Termine lassen sich dort ebenfalls manuell markieren.
+
 ## 1.6.3
 
 - Drei Schriftgrößen in den App-Einstellungen. Standard bleibt bei der bisherigen Größe, unabhängig von der Systemschrift.

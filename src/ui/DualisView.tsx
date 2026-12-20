@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DualisModule } from '../dualis/types';
+import { DualisExam, DualisModule } from '../dualis/types';
 import { UseDualis } from './useDualis';
 import type { DualisPage } from './backNavigation';
 import { DualisDocuments } from './DualisDocuments';
@@ -16,7 +16,12 @@ interface DualisViewProps {
 
 export function DualisView({ dualis, site, page }: DualisViewProps) {
   const siteConfig = siteConfigurationFor(site);
-  if (dualis.restoreState === 'loading') {
+  const { loadExams, loginState } = dualis;
+  useEffect(() => {
+    if (page === 'exams' && loginState === 'logged-in') void loadExams();
+  }, [page, loginState, loadExams]);
+  const restoring = dualis.restoreState === 'loading';
+  if (restoring && !dualis.savedAt) {
     return <div className="dualis dualis--unlock">
       <div className="dualis__restore-status" role="status">
         <span className="setup__spinner" aria-hidden="true" />
@@ -24,7 +29,8 @@ export function DualisView({ dualis, site, page }: DualisViewProps) {
       </div>
     </div>;
   }
-  if (dualis.loginState !== 'logged-in') {
+  const offline = dualis.restoreState === 'retry' && Boolean(dualis.savedAt);
+  if (!restoring && !offline && dualis.loginState !== 'logged-in') {
     return (
       <DualisLogin
         initialUsername={dualis.prefs.username}
@@ -39,7 +45,8 @@ export function DualisView({ dualis, site, page }: DualisViewProps) {
     );
   }
 
-  if (page === 'documents') {
+  const overview = restoring || offline || page === 'overview';
+  if (!overview && page === 'documents') {
     return (
       <div className="dualis">
         {dualis.documents && <DualisDocuments archive={dualis.documents} />}
@@ -50,22 +57,33 @@ export function DualisView({ dualis, site, page }: DualisViewProps) {
   return (
     <div className="dualis">
       {dualis.notice && <p className="dualis__notice">{dualis.notice}</p>}
-      {dualis.error && <p className="dualis__notice">{dualis.error}</p>}
+      {!overview ? (
+        dualis.examsError && <p className="dualis__notice">{dualis.examsError}
+          {!dualis.selectedSemester && <DualisRefreshButton disabled={false} onClick={() => void loadExams()} />}
+        </p>
+      ) : <>
+        {dualis.error && <p className="dualis__notice">{dualis.error}</p>}
+        {dualis.savedAt && <p role="status" className="dualis__notice">
+          Stand {new Date(dualis.savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
+          {(restoring || dualis.loading) && ' · Wird aktualisiert …'}
+        </p>}
+      </>}
 
-      {page === 'overview' ? (
+      {offline && <button type="button" className="dualis__textbtn" onClick={() => void dualis.logout()}>Abmelden</button>}
+      {overview ? (
         <DualisOverview
-          loading={dualis.loading}
+          loading={restoring || dualis.loading}
           summary={dualis.dashboard?.summary ?? null}
           modules={dualis.dashboard?.modules ?? []}
-          onRefresh={dualis.refresh}
+          onLoadModule={restoring || offline ? undefined : dualis.loadModuleExams}
+          onRefresh={offline ? dualis.restore : dualis.refresh}
         />
       ) : (
         <DualisExams
-          loading={dualis.loading}
+          loading={Boolean(dualis.examsLoading)}
           semesters={dualis.dashboard?.semesters ?? []}
           selectedSemester={dualis.selectedSemester}
           modules={dualis.semesterModules}
-          moduleExams={dualis.moduleExams}
           onSelectSemester={dualis.selectSemester}
           onLoadModule={dualis.loadModuleExams}
         />
@@ -122,7 +140,10 @@ function DualisLogin({
 
   return (
     <div className="dualis dualis--login">
-      <div className="dualis-login">
+      <form className="dualis-login" method="post" autoComplete="on" onSubmit={event => {
+        event.preventDefault();
+        if (!loading) submit();
+      }}>
         <h2>Dualis anmelden</h2>
         <p>{usernameDescription}</p>
 
@@ -131,6 +152,8 @@ function DualisLogin({
         </label>
         <input
           id="dualis-user"
+          name="username"
+          autoComplete="username"
           className="sheet__input"
           value={username}
           autoCapitalize="off"
@@ -138,7 +161,6 @@ function DualisLogin({
           spellCheck={false}
           disabled={loading}
           onChange={(event) => setUsername(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && submit()}
         />
 
         <label className="sheet__label" htmlFor="dualis-password">
@@ -146,12 +168,13 @@ function DualisLogin({
         </label>
         <input
           id="dualis-password"
+          name="password"
+          autoComplete="current-password"
           className="sheet__input"
           type="password"
           value={password}
           disabled={loading}
           onChange={(event) => setPassword(event.target.value)}
-          onKeyDown={(event) => event.key === 'Enter' && submit()}
         />
 
         <label className="dualis-login__check">
@@ -179,10 +202,10 @@ function DualisLogin({
         {error && <p className="setup__error" role="status">{error}</p>}
         {onRetry && <button type="button" className="sheet__textbtn" onClick={() => void onRetry()}>Erneut versuchen</button>}
 
-        <button className="setup__button" disabled={loading || !username.trim() || !password} onClick={submit}>
+        <button type="submit" className="setup__button" disabled={loading || !username.trim() || !password}>
           {loading ? 'Melde an …' : 'Anmelden'}
         </button>
-      </div>
+      </form>
     </div>
   );
 }
@@ -196,10 +219,11 @@ interface OverviewProps {
     creditsTotal: number | null;
   } | null;
   modules: DualisModule[];
+  onLoadModule?: UseDualis['loadModuleExams'];
   onRefresh: () => Promise<void>;
 }
 
-function DualisOverview({ loading, summary, modules, onRefresh }: OverviewProps) {
+function DualisOverview({ loading, summary, modules, onRefresh, onLoadModule }: OverviewProps) {
   return (
     <>
       <section className="dualis-metrics">
@@ -230,7 +254,8 @@ function DualisOverview({ loading, summary, modules, onRefresh }: OverviewProps)
             <span>Note</span>
           </div>
           {modules.map((module) => (
-            <ModuleRow key={module.id || module.name} module={module} />
+            <ExpandableModule key={JSON.stringify([module.id, module.detailsUrl, module.grade])}
+              module={module} load={onLoadModule} />
           ))}
         </div>
       )}
@@ -243,9 +268,8 @@ interface ExamsProps {
   semesters: string[];
   selectedSemester: string;
   modules: DualisModule[];
-  moduleExams: Record<string, Array<{ name: string; semester: string; grade: string }>>;
   onSelectSemester: (name: string) => Promise<void>;
-  onLoadModule: (module: DualisModule) => Promise<void>;
+  onLoadModule: UseDualis['loadModuleExams'];
 }
 
 function DualisExams({
@@ -253,25 +277,9 @@ function DualisExams({
   semesters,
   selectedSemester,
   modules,
-  moduleExams,
   onSelectSemester,
   onLoadModule,
 }: ExamsProps) {
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  const toggle = (module: DualisModule) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(module.id)) {
-        next.delete(module.id);
-      } else {
-        next.add(module.id);
-        if (!moduleExams[module.id]) void onLoadModule(module); // beim ersten Aufklappen laden
-      }
-      return next;
-    });
-  };
-
   return (
     <>
       <label className="dualis-select">
@@ -300,40 +308,104 @@ function DualisExams({
             <span>Credits</span>
             <span>Note</span>
           </div>
-          {modules.map((module) => {
-            const isOpen = expanded.has(module.id);
-            const exams = moduleExams[module.id];
-            return (
-              <div className="dualis-module" key={module.id || module.name}>
-                <button
-                  className="dualis-module__button"
-                  disabled={!module.detailsUrl || loading}
-                  onClick={() => toggle(module)}
-                >
-                  <ModuleRow module={module} tappable={Boolean(module.detailsUrl)} expanded={isOpen} />
-                </button>
-                {isOpen && exams && (
-                  <div className="dualis-exams">
-                    {exams.length === 0 ? (
-                      <p>Keine Einzelprüfungen gefunden.</p>
-                    ) : (
-                      exams.map((exam) => (
-                        <div className="dualis-exam" key={`${module.id}-${exam.name}-${exam.semester}`}>
-                          <span>{exam.name}</span>
-                          <span>{exam.semester}</span>
-                          <strong>{exam.grade || '–'}</strong>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-                {isOpen && !exams && <div className="dualis-exams"><p>Lade …</p></div>}
-              </div>
-            );
-          })}
+          {modules.map(module => (
+            <ExpandableModule key={JSON.stringify([selectedSemester, module.id, module.detailsUrl])}
+              module={module} load={loading ? undefined : onLoadModule} />
+          ))}
         </div>
       )}
     </>
+  );
+}
+
+function cleanSubject(value: string) {
+  return value
+    .replace(/^\w+\.\d+\s+/, '')
+    .replace(/\s*\((?:\d+(?:[.,]\d+)?\s*%|\d+(?:[.,]\d+)?(?:\s*(?:Pkt\.?|Punkte))?|(?:Prof\.?|Dr\.?|Herr|Frau)\s+[^()]*|[A-Z]+-[A-Z]+\d{2}[A-Z]?)\)/gi, '')
+    .replace(/[_\s]+\d+\s*(?:Pkt\.?|Punkte)$/i, '').trim();
+}
+
+function pointLabel(exam: DualisExam) {
+  const score = exam.points?.match(/^(\d+(?:[.,]\d+)?)(?:\s*(?:\/|von)\s*(\d+(?:[.,]\d+)?))?\s*(?:Pkt\.?|Punkte)?$/i);
+  if (!score) return '';
+  const format = (value: string) => value.replace('.', ',').replace(/,0+$/, '');
+  const max = score[2] || exam.maxPoints;
+  return format(score[1]) + (max && /^\d+(?:[.,]\d+)?$/.test(max) && Number(max.replace(',', '.')) > 0
+    ? '/' + format(max) : '') + ' Pkt.';
+}
+
+function subgrades(module: DualisModule, exams: DualisExam[]) {
+  const rows = exams.map(exam => {
+    const subject = cleanSubject(exam.moduleName);
+    const name = cleanSubject(exam.name);
+    const specific = subject && subject !== module.name && !/^Modulabschlussleistung(?:en)?$/i.test(subject);
+    const generic = /^(?:Klausur(?: oder Portfolio)?|Portfolio|Prüfung|Modulprüfung|Modulabschlussprüfung|schriftliche Prüfung|mündliche Prüfung)$/i;
+    const label = specific && (!name || generic.test(name)) ? subject : name;
+    const value = Number(exam.grade.replace(',', '.'));
+    const grade = value >= 1 && value <= 5 ? exam.grade.replace('.', ',')
+      : /^(b|bestanden)$/i.test(exam.grade) ? 'Bestanden'
+      : /^(nb|nicht bestanden)$/i.test(exam.grade) ? 'Nicht bestanden' : pointLabel(exam);
+    const finalExam = !specific && (generic.test(label) || label === module.name) &&
+      (!exam.name.includes('%') || /100\s*%/.test(exam.name));
+    return { label, grade, finalExam, attempt: exam.attempt, semester: exam.semester,
+      showSemester: !specific && generic.test(label) && /%/.test(exam.name) && !/100\s*%/.test(exam.name) };
+  });
+  const attempts = new Set(rows.map(row => row.attempt));
+  return rows.filter(row => row.label && row.grade && !(attempts.size === 1 && row.finalExam &&
+    row.grade && Number(row.grade.replace(',', '.')) === Number(module.grade.replace(',', '.'))))
+    .map(row => ({
+      ...row,
+      label: row.attempt && rows.some(other => other.label === row.label && other.attempt !== row.attempt)
+        ? row.label + ' (' + row.attempt + ')'
+        : row.showSemester && row.semester ? row.label + ' (' + row.semester + ')' : row.label,
+    }));
+}
+
+function ExpandableModule({ module, load }: {
+  module: DualisModule;
+  load?: UseDualis['loadModuleExams'];
+}) {
+  const [open, setOpen] = useState(false);
+  const [exams, setExams] = useState<DualisExam[]>();
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const fetchExams = async () => {
+    if (!load || loading || exams) return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      setExams(await load(module));
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+  if (!load) return <ModuleRow module={module} />;
+  const rows = exams && subgrades(module, exams);
+  return (
+    <div className="dualis-module">
+      <button type="button" className="dualis-module__button" aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+          if (!open) void fetchExams();
+        }}>
+        <ModuleRow module={module} tappable expanded={open} />
+      </button>
+      {open && <div className="dualis-exams" aria-live="polite">
+        {loading && <p>Teilnoten werden geladen …</p>}
+        {failed && <p>Teilnoten konnten nicht geladen werden.{' '}
+          <button type="button" className="dualis__textbtn" onClick={() => void fetchExams()}>Erneut versuchen</button>
+        </p>}
+        {rows?.length === 0 && <p>Keine separaten Teilnoten.</p>}
+        {rows?.map(({ label, grade }, index) => (
+          <div className="dualis-exam" key={index}>
+            <span>{label}</span>
+            <strong>{grade}</strong>
+          </div>
+        ))}
+      </div>}
+    </div>
   );
 }
 

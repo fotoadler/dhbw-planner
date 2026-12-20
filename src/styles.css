@@ -1931,7 +1931,7 @@ option {
 }
 
 .dualis-exams {
-  padding: 4px 0 12px 24px;
+  padding: 4px 32px 8px 16px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1942,22 +1942,16 @@ option {
 
 .dualis-exam {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 12px;
-  padding: 8px 0;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
   font-size: 0.875rem;
   line-height: 1.125rem;
 }
 
-.dualis-exam span:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dualis-exam span:nth-child(2) {
-  color: var(--ink-3);
+.dualis-exam span {
+  overflow-wrap: anywhere;
 }
 
 .dualis-exam strong {
@@ -3415,6 +3409,7 @@ option {
 
 .event-actions::backdrop { background: rgb(0 0 0 / 24%); }
 .event-actions__title { margin: 4px 0 10px; font-size: 0.9375rem; font-weight: 640; }
+.event-actions__title:focus-visible { outline: none; }
 .event-actions button {
   display: block;
   width: 100%;

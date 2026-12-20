@@ -1,4 +1,4 @@
-import type { FeedCourse } from '../../functions/src/model';
+import type { FeedCourse } from './shared/model';
 import { FeedIcon } from './FeedCards';
 import './courseDiscovery.css';
 

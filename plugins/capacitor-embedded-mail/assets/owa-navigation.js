@@ -6,9 +6,69 @@
       || !hosts.includes(location.hostname) || !/^\/owa(?:\/|$)/i.test(location.pathname)) return;
 
   if (/^\/owa\/auth(?:\/|$)/i.test(location.pathname)) {
+    // Keep the username correction local to the official login. Never read the password.
+    const markLogin = () => {
+      const form = document.querySelector('form[name="logonForm"][method="post" i]');
+      if (!form || new URL(form.action).origin !== location.origin
+          || new URL(form.action).pathname.toLowerCase() !== '/owa/auth.owa') return;
+      const user = form.querySelector('input[name="username"]');
+      const password = form.querySelector('input[type="password"][name="password"]');
+      if (!user || !password) return;
+      form.setAttribute('autocomplete', 'on');
+      user.autocomplete = 'username';
+      user.autocapitalize = 'off';
+      password.autocomplete = 'current-password';
+
+      // AutoFill may offer a campus ID or student address instead of the OWA username.
+      // Never change an account automatically or submit the form on the user's behalf.
+      const account = () => /^([a-z0-9._-]+)(?:@stud\.dhbw-ravensburg\.de)?$/i.exec(user.value.trim())?.[1];
+      const prefix = document.createElement('button');
+      prefix.type = 'button';
+      prefix.textContent = 'DOMAB ergänzen';
+      prefix.className = 'dhbw-domab-button';
+      const update = () => {
+        const visible = Boolean(account());
+        user.toggleAttribute('data-dhbw-domab', visible);
+        prefix.style.display = visible ? 'block' : 'none';
+      };
+      prefix.addEventListener('click', () => {
+        const id = account();
+        if (!id) return;
+        user.value = 'DOMAB\\' + id;
+        user.dispatchEvent(new Event('input', { bubbles: true }));
+        user.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      user.after(prefix);
+      user.addEventListener('input', update);
+      user.addEventListener('change', update);
+      password.addEventListener('focus', update);
+      window.addEventListener('pageshow', update);
+      update();
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', markLogin, {once: true});
+    else markLogin();
     const style = document.createElement('style');
     // The dark-mode filter turns this same white backing into #131313.
-    style.textContent = 'html, body { background: #fff !important }';
+    style.textContent = `
+      html, body { background: #fff !important }
+      input[data-dhbw-domab] { margin-bottom: 6px !important }
+      .dhbw-domab-button {
+        appearance: none;
+        position: relative;
+        min-height: 24px;
+        margin: 0 0 10px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 5px;
+        background: #eaf4ff;
+        color: #005ca8;
+        font: 500 12px/1.2 -apple-system, system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .dhbw-domab-button::after { content: ''; position: absolute; inset: -5px -6px -8px }
+      .dhbw-domab-button:active { background: #cfe6ff }
+      .dhbw-domab-button:focus-visible { outline: 2px solid #0067b8; outline-offset: 2px }
+    `;
     if (document.documentElement) document.documentElement.append(style);
     else document.addEventListener('DOMContentLoaded', () => document.documentElement.append(style), {once: true});
     return;

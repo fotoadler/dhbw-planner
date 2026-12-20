@@ -93,3 +93,16 @@ it.each([
   preferencesGet.mockResolvedValue({ value: JSON.stringify({ version: 4, data: { textSize } }) });
   await expect(loadSettings()).resolves.toMatchObject({ textSize: expected });
 });
+
+it('behält alle unterstützten Terminmarkierungen beim Laden', async () => {
+  preferencesGet.mockResolvedValue({
+    value: JSON.stringify({ version: 4, data: {
+      eventMarks: { a: 'exam', b: 'online', c: 'cancelled', d: 'unexpected' },
+    } }),
+  });
+
+  await expect(loadSettings()).resolves.toMatchObject({
+    eventMarks: { a: 'exam', b: 'online', c: 'cancelled' },
+  });
+  expect((await loadSettings()).eventMarks).not.toHaveProperty('d');
+});

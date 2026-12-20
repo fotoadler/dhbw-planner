@@ -52,6 +52,7 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         return url.host == "webmail1.dhbw-ravensburg.de" || url.host == "webmail.dhbw-ravensburg.de"
     }
 
+    private var navigationHosts = Set<String>()
     private var dark = false
     private var mailWebView: WKWebView?
     private let pageBackground = MailPageBackground()
@@ -99,6 +100,8 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
                 return
             }
 
+            self.navigationHosts = Set(call.getArray("navigationHosts", String.self) ?? [])
+            if let host = url.host { self.navigationHosts.insert(host.lowercased()) }
             if self.mailWebView == nil {
                 let configuration = WKWebViewConfiguration()
                 // .default() persists cookies and website data across WebView
@@ -410,6 +413,27 @@ public class EmbeddedMailPlugin: CAPPlugin, CAPBridgedPlugin, WKNavigationDelega
         navigationDestination = nil
         appearanceDelegate?.embeddedMailBackgroundDidChange(nil)
         appearanceDelegate = nil
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationAction: WKNavigationAction,
+        decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+    ) {
+        // A nil target is a new window. Only internal requests may reach createWebViewWith.
+        guard navigationAction.targetFrame?.isMainFrame != false,
+              let url = navigationAction.request.url, let scheme = url.scheme?.lowercased(),
+              scheme == "https" || scheme == "http" else {
+            decisionHandler(.allow)
+            return
+        }
+        if scheme == "https", url.port == nil || url.port == 443,
+           let host = url.host, navigationHosts.contains(host.lowercased()) {
+            decisionHandler(.allow)
+            return
+        }
+        decisionHandler(.cancel)
+        UIApplication.shared.open(url)
     }
 
     public func webView(

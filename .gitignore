@@ -59,3 +59,18 @@ plugins/*/android/build/
 firebase-debug.log*
 firestore-debug.log
 storage-debug.log
+
+# Local Firebase and platform files
+.firebase/
+**/google-services.json
+**/GoogleService-Info.plist
+*.p12
+*.pem
+*.key
+*serviceAccount*.json
+
+# Private portal and backend
+/admin/
+/functions/
+/firebase.json
+/.firebaserc

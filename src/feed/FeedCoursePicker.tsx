@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CAMPUS_NAMES, type Campus, type CourseChoice, type FeedCourse } from '../../functions/src/model';
+import { CAMPUS_NAMES, type Campus, type CourseChoice, type FeedCourse } from './shared/model';
 import { feedCall } from './client';
 import { FeedIcon } from './FeedCards';
 import './courseRequests.css';

@@ -217,3 +217,66 @@ describe('Dualis parser', () => {
     ]);
   });
 });
+
+it('finds the CampusNet popup in the name cell, but never follows an external target', () => {
+  const path = '/scripts/mgrqispi.dll?APPNAME=CampusNet&PRGNAME=EXAMRESULTS&ARGUMENTS=-N111111111111111';
+  for (const link of [
+    `<a href="${path}">Programmieren</a>`,
+    `<a href="#">Programmieren</a><script>PopupLink.onclick = function(){ dl_popUp ( '${path}' ); }</script>`,
+    `<a onclick="window.open(&quot;${path}&quot;)">Programmieren</a>`,
+  ]) {
+    expect(parseModules(STUDY_RESULTS.replace(/<a href="#x">.*?<\/script>/, link), 'student')[0].detailsUrl)
+      .toBe('https://dualis.dhbw.de' + path);
+  }
+  expect(parseModules(COURSE_RESULTS.replace(/\/scripts\//g, 'https://example.org/scripts/'), 'course')[0].detailsUrl)
+    .toBeUndefined();
+});
+
+it('keeps two subjects with identically named exams distinct', () => {
+  const rows = ['Statistik', 'Mathematik'].map((subject, i) =>
+    `<tr class="level02"><td colspan="4">${subject}</td></tr>
+     <tr class="tbdata"><td>WS</td><td>Klausur</td><td></td><td>${i+1},3</td></tr>`).join('');
+  expect(parseExams('<table>' + rows + '</table>').map(e => [e.moduleName, e.name, e.grade]))
+    .toEqual([['Statistik', 'Klausur', '1,3'], ['Mathematik', 'Klausur', '2,3']]);
+});
+
+it('prefers an explicit grade column and never interprets a points column as a grade', () => {
+  const table = (extra: boolean) => `<table><thead><tr><th>Semester</th><th>Fach</th><th>Art</th>
+    <th>Punkte</th>${extra ? '<th>Note</th>' : ''}</tr></thead>
+    <tbody><tr><td>WS</td><td>Mathe</td><td></td><td>3,0</td>${extra ? '<td>1,7</td>' : ''}</tr></tbody></table>`;
+  expect(parseExams(table(true))[0].grade).toBe('1,7');
+  expect(parseExams(table(false))[0].grade).toBe('');
+});
+
+it('uses the labelled main totals even with unrelated tables and optional modules', () => {
+  const html = `<table><tr><td>Hinweis 2026</td></tr></table>
+    <table><tr><td>Summe Hauptfach</td><td>140,0</td></tr>
+      <tr><td>Erforderliche Credits: 210,0</td></tr></table>
+    <table><tr><td>Summe Zusatzmodule</td><td>5,0</td></tr></table>
+    <table><tr><th>Hauptfach-GPA</th><th>1,8</th></tr><tr><th>Gesamt-GPA</th><th>2,0</th></tr></table>`;
+  expect(parseStudySummary(html)).toEqual({ creditsGained: 140, creditsTotal: 210, gpaMainModules: 1.8, gpaTotal: 2 });
+});
+
+it('distinguishes a grade from small component scores in the shared Bewertung column', () => {
+  const html = `<table><thead><tr><th>Versuch</th><th>Prüfung</th><th>Datum</th><th>Bewertung</th></tr></thead>
+    <tbody><tr><td class="level01">Versuch 1</td></tr><tr><td class="level02">Modulabschlussleistungen</td></tr>
+    <tr><td>SoSe 2025</td><td>Klausur (100%)</td><td></td><td>3,8</td></tr>
+    <tr><td></td><td>Teil A</td><td></td><td>3,0</td></tr>
+    <tr><td></td><td>Teil B</td><td></td><td>50</td></tr>
+    <tr><td>Gesamt 1</td><td>Summe</td><td></td><td>3,8</td></tr></tbody></table>
+    <table><thead><tr><th>Unit-Nr.</th><th>Unit-Name</th><th>Veranstaltung</th><th>Aktive Teilnahme</th></tr></thead>
+    <tbody><tr class="tbdata"><td>1</td><td>Fach</td><td></td><td>1</td></tr></tbody></table>`;
+  expect(parseExams(html).map(e => [e.name, e.grade])).toEqual([['Klausur (100%)', '3,8'], ['Teil A', ''], ['Teil B', '']]);
+});
+
+it('reads the merged semester column and only reports an explicit point maximum', () => {
+  const html = `<table><thead><tr><th>Versuch</th><th></th><th>Prüfung</th><th>Datum</th>
+    <th>Bewertung</th><th>Extern anerkannt</th><th></th></tr></thead><tbody>
+    <tr><td colspan="2">WiSe</td><td>Klausur (100%)</td><td></td><td>2,3</td><td></td><td></td></tr>
+    <tr><td colspan="2"></td><td>Teil A (30 Punkte)</td><td></td><td>26,5</td><td></td><td></td></tr>
+    <tr><td colspan="2"></td><td>Teil B</td><td></td><td>3,0</td><td></td><td></td></tr>
+    </tbody></table>`;
+  expect(parseExams(html).map(e => [e.grade, e.points, e.maxPoints])).toEqual([
+    ['2,3', undefined, undefined], ['', '26,5', '30'], ['', '3,0', undefined],
+  ]);
+});

@@ -1,3 +1,4 @@
+import { readGrades, storeGrades } from '../store/dualisGrades';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DualisClient, DualisError } from '../dualis/client';
 import { DualisDocumentArchive, nativeDocumentCache } from '../dualis/documentArchive';
@@ -31,6 +32,9 @@ function demoDocumentArchive() {
 }
 
 export interface DualisState {
+  savedAt?: number;
+  examsLoading?: boolean;
+  examsError?: string | null;
   loginState: DualisLoginState;
   prefs: DualisPrefs;
   dashboard: DualisDashboard | null;
@@ -116,8 +120,10 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
     void changeDocumentArchive(archive);
   }, [activeSite, changeDocumentArchive, client]);
 
-  const selectedSemesterRef = useRef('');
-  selectedSemesterRef.current = state.selectedSemester;
+  const gradeAccount = useRef<string>();
+  const examsRequested = useRef(false);
+  const accountFor = useCallback((username: string) =>
+    JSON.stringify([activeSite, dualisUsernameFor(username, activeSite)]), [activeSite]);
 
   const previousSiteRef = useRef(activeSite);
   const siteChangePromiseRef = useRef(Promise.resolve());
@@ -126,12 +132,15 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
   const protectedAccess = useRef(canRestore);
   protectedAccess.current = canRestore;
   const restoring = useRef(false);
-  const [restoreState, setRestoreState] = useState<'idle' | 'loading' | 'retry'>('idle');
+  const [restoreState, setRestoreState] = useState<'idle' | 'loading' | 'waiting' | 'retry'>('idle');
 
   useEffect(() => {
     if (demo || previousSiteRef.current === activeSite) return;
     previousSiteRef.current = activeSite;
     siteGeneration.current += 1;
+    gradeAccount.current = undefined;
+    examsRequested.current = false;
+    void storeGrades();
     restoreAttempt.current = undefined;
     restoring.current = false;
     setRestoreState('idle');
@@ -144,29 +153,29 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
   const loadDashboard = useCallback(async () => {
     if (demo) return;
     setState((current) => ({ ...current, loading: true, error: null }));
+    const generation = siteGeneration.current;
     try {
       const dashboard = await client.loadDashboard();
-      const selectedSemester = selectedSemesterRef.current || dashboard.semesters[0] || '';
-      const semester = selectedSemester ? await client.loadSemester(selectedSemester) : null;
-      setState((current) => ({
-        ...current,
-        dashboard,
-        selectedSemester,
-        semesterModules: semester?.modules ?? [],
-        loading: false,
+      if (generation !== siteGeneration.current) return;
+      if (gradeAccount.current) void storeGrades(gradeAccount.current, dashboard);
+      setState(current => ({
+        ...current, savedAt: undefined, loading: false,
+        dashboard: { ...dashboard, semesters: current.dashboard?.semesters ?? [] },
       }));
     } catch (error) {
-      setState((current) => ({ ...current, loading: false, error: userMessage(error) }));
+      if (generation !== siteGeneration.current) return;
+      setState(current => ({ ...current, loading: false, error: userMessage(error) }));
     }
-  }, [demo]);
+  }, [client, demo]);
 
-  const restore = useCallback(async () => {
+  const restore = useCallback(async (allowRetry = false) => {
     if (demo || !protectedAccess.current || restoring.current) return;
     const generation = siteGeneration.current;
     const currentSite = () => generation === siteGeneration.current;
     restoring.current = true;
     setRestoreState('loading');
     let prefs: DualisPrefs | undefined;
+    let readingStorage = false;
     try {
       await siteChangePromiseRef.current;
       const savedPrefs = await loadDualisPrefs();
@@ -177,46 +186,72 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
       }
       setState(current => ({ ...current, prefs: savedPrefs }));
       if (!prefs.rememberCredentials) return;
+      readingStorage = true;
       const stored = await loadStoredDualisCredentials();
+      readingStorage = false;
       if (!currentSite() || !protectedAccess.current) {
         if (currentSite()) restoreAttempt.current = undefined;
         return;
       }
       if (!stored) {
+        void storeGrades();
         const corrected = { ...prefs, rememberCredentials: false };
         await saveDualisPrefs(corrected);
         if (currentSite()) setState(current => ({
-          ...current, prefs: corrected,
+          ...current, dashboard: null, savedAt: undefined, prefs: corrected,
           error: 'Auf diesem Gerät sind keine Dualis-Zugangsdaten gespeichert. Bitte melde dich erneut an.',
         }));
         return;
       }
       if (stored.site !== activeSite) {
-        setState(current => ({ ...current, prefs: { ...current.prefs, rememberCredentials: false } }));
+        setState(current => ({ ...loggedOutState(), prefs: { ...current.prefs, rememberCredentials: false } }));
         return;
       }
 
+      const account = accountFor(stored.username);
+      gradeAccount.current = account;
+      const cached = await readGrades(account);
+      if (!currentSite() || !protectedAccess.current) {
+        if (currentSite()) restoreAttempt.current = undefined;
+        return;
+      }
+      setState(current => ({
+        ...current, dashboard: cached?.dashboard ?? null, savedAt: cached?.savedAt, error: null,
+      }));
+      client.setSite(activeSite);
       await client.login({ username: stored.username, password: stored.password });
       if (!currentSite()) return;
+      examsRequested.current = false;
       startDocumentArchive(stored.username);
+      setRestoreState('idle');
       setState(current => ({ ...current, loginState: 'logged-in', loading: false, error: null }));
       await loadDashboard();
     } catch (error) {
       if (!currentSite()) return;
+      // Retry a transient failure only on an automatic restore. Never retry a rejection.
+      if (allowRetry && (readingStorage || (error instanceof DualisError &&
+          (error.reason === 'network' || error.temporary)))) {
+        setRestoreState('waiting');
+        return;
+      }
       if (prefs && error instanceof DualisError && error.reason === 'invalid-credentials') {
         const corrected = { ...prefs, rememberCredentials: false };
+        void storeGrades();
         await clearStoredDualisCredentials();
         // A preferences write failure must still leave manual login available.
         await saveDualisPrefs(corrected).catch(() => {});
-        if (currentSite()) setState(current => ({
-          ...current, prefs: corrected, loginState: 'failed',
+        if (currentSite()) setState({
+          ...loggedOutState(), prefs: corrected, loginState: 'failed',
           error: 'Die gespeicherten Dualis-Zugangsdaten wurden abgelehnt. Bitte melde dich erneut an.',
-        }));
+        });
       } else {
         setRestoreState('retry');
         setState(current => ({
           ...current, loginState: 'failed',
-          error: 'Die gespeicherte Dualis-Anmeldung ist gerade nicht verfügbar.',
+          ...(readingStorage ? { dashboard: null, savedAt: undefined } : {}),
+          error: readingStorage
+            ? 'Der geschützte Gerätespeicher konnte nicht gelesen werden. Bitte entsperre dein Gerät und versuche es erneut.'
+            : error instanceof DualisError ? userMessage(error) : 'Die Dualis-Sitzung konnte nicht gestartet werden.',
         }));
       }
     } finally {
@@ -225,12 +260,22 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
         setRestoreState(current => current === 'loading' ? 'idle' : current);
       }
     }
-  }, [activeSite, client, demo, loadDashboard, startDocumentArchive]);
+  }, [accountFor, activeSite, client, demo, loadDashboard, startDocumentArchive]);
 
   useEffect(() => {
-    if (!canRestore || demo || restoreAttempt.current === activeSite) return;
-    restoreAttempt.current = activeSite;
-    void restore();
+    if (!canRestore || demo) {
+      if (restoreState === 'retry' || restoreState === 'waiting') restoreAttempt.current = undefined;
+      if (restoreState === 'waiting') setRestoreState('idle');
+      return;
+    }
+    if (restoreAttempt.current !== activeSite) {
+      restoreAttempt.current = activeSite;
+      void restore(true);
+    } else if (restoreState === 'waiting') {
+      // The effect cleanup cancels the retry on tab change, lock, site change or unmount.
+      const timer = window.setTimeout(() => void restore(), 1000);
+      return () => window.clearTimeout(timer);
+    }
   }, [activeSite, canRestore, demo, restore, restoreState]);
 
   const login = useCallback(
@@ -255,6 +300,9 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
           await saveStoredDualisCredentials({ ...credentials, site: activeSite });
         const prefs = { username: credentials.username, rememberUsername, rememberCredentials: credentialsStored };
         await saveDualisPrefs(prefs);
+        examsRequested.current = false;
+        gradeAccount.current = credentialsStored ? accountFor(credentials.username) : undefined;
+        void storeGrades();
         startDocumentArchive(credentials.username);
         setState((current) => ({ ...current, loginState: 'logged-in', prefs }));
         onManualLogin?.();
@@ -271,7 +319,7 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
         }));
       }
     },
-    [activeSite, changeDocumentArchive, client, demo, loadDashboard, onManualLogin, startDocumentArchive],
+    [accountFor, activeSite, changeDocumentArchive, client, demo, loadDashboard, onManualLogin, startDocumentArchive],
   );
 
   const logout = useCallback(async () => {
@@ -282,6 +330,13 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
       return;
     }
     if (demo) return;
+    siteGeneration.current += 1;
+    gradeAccount.current = undefined;
+    examsRequested.current = false;
+    void storeGrades();
+    restoring.current = false;
+    restoreAttempt.current = activeSite;
+    setRestoreState('idle');
     const prefs = { ...state.prefs, rememberCredentials: false };
     setState({ ...loggedOutState(), prefs });
     const pending = Promise.all([changeDocumentArchive(null, true), client.logout()]).then(() => {});
@@ -289,46 +344,62 @@ export function useDualis(site?: string, onManualLogin?: () => void, canRestore 
     await clearStoredDualisCredentials();
     await saveDualisPrefs(prefs);
     await pending;
-  }, [changeDocumentArchive, client, demo, reviewDemo, state.prefs]);
+  }, [activeSite, changeDocumentArchive, client, demo, reviewDemo, state.prefs]);
+
+  const loadExams = useCallback(async () => {
+    if (demo || examsRequested.current || state.loginState !== 'logged-in') return;
+    examsRequested.current = true;
+    const generation = siteGeneration.current;
+    setState(current => ({ ...current, examsLoading: true, examsError: null }));
+    try {
+      const semesters = await client.loadSemesterNames();
+      if (generation !== siteGeneration.current) return;
+      const selectedSemester = semesters[0] ?? '';
+      const semester = selectedSemester ? await client.loadSemester(selectedSemester) : null;
+      if (generation !== siteGeneration.current) return;
+      setState(current => ({
+        ...current, examsLoading: false, selectedSemester, semesterModules: semester?.modules ?? [],
+        dashboard: { summary: null, modules: [], ...current.dashboard, semesters },
+      }));
+    } catch (error) {
+      if (generation !== siteGeneration.current) return;
+      examsRequested.current = false;
+      setState(current => ({ ...current, examsLoading: false, examsError: userMessage(error) }));
+    }
+  }, [client, demo, state.loginState]);
 
   const selectSemester = useCallback(async (name: string) => {
     if (demo) return;
-    setState((current) => ({ ...current, selectedSemester: name, loading: true, error: null }));
+    setState((current) => ({ ...current, examsLoading: true, examsError: null }));
+    const generation = siteGeneration.current;
     try {
       const semester = await client.loadSemester(name);
+      if (generation !== siteGeneration.current) return;
       setState((current) => ({
         ...current,
-        semesterModules: semester.modules,
+        selectedSemester: name, semesterModules: semester.modules,
         moduleExams: {},
-        loading: false,
+        examsLoading: false,
       }));
     } catch (error) {
-      setState((current) => ({ ...current, loading: false, error: userMessage(error) }));
+      if (generation !== siteGeneration.current) return;
+      setState((current) => ({ ...current, examsLoading: false, examsError: userMessage(error) }));
     }
-  }, [demo]);
+  }, [client, demo]);
 
   const loadModuleExams = useCallback(async (module: DualisModule) => {
-    if (demo) return;
-    if (!module.detailsUrl) return;
-    setState((current) => ({ ...current, loading: true, error: null }));
-    try {
-      const exams = await client.loadModuleExams(module);
-      setState((current) => ({
-        ...current,
-        moduleExams: { ...current.moduleExams, [module.id]: exams },
-        loading: false,
-      }));
-    } catch (error) {
-      setState((current) => ({ ...current, loading: false, error: userMessage(error) }));
-    }
-  }, [demo]);
+    if (demo) return APP_STORE_DEMO_DUALIS.moduleExams[module.id] ?? [];
+    if (!protectedAccess.current || state.loginState !== 'logged-in') return [];
+    return client.loadModuleExams(module);
+  }, [client, demo, state.loginState]);
 
   return useMemo(
     () => ({
       ...state, isReviewDemo: reviewDemo, login, logout, refresh: loadDashboard, selectSemester,
-      loadModuleExams, documents, restoreState, restore,
+      loadExams, loadModuleExams, documents, restoreState: restoreState === 'waiting' ? 'loading' as const : restoreState,
+      restore: () => restore(),
     }),
-    [documents, loadDashboard, loadModuleExams, login, logout, restore, restoreState, reviewDemo, selectSemester, state],
+    [documents, loadDashboard, loadExams, loadModuleExams, login, logout, restore, restoreState, reviewDemo, selectSemester, state],
   );
 }
 

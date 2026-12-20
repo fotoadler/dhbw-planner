@@ -229,7 +229,7 @@ function parseSettings(raw: unknown): AppSettings {
     calendarHourHeight,
     eventMarks: isRecord(data.eventMarks) ? Object.fromEntries(
       Object.entries(data.eventMarks).filter((pair): pair is [string, EventMark] =>
-        pair[1] === 'exam' || pair[1] === 'cancelled'),
+        pair[1] === 'exam' || pair[1] === 'online' || pair[1] === 'cancelled'),
     ) : undefined,
     highlightOnlineEvents: data.highlightOnlineEvents === true,
     themeMode: isThemeMode(data.themeMode) ? data.themeMode : DEFAULT_SETTINGS.themeMode,

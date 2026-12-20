@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { MultiFactorResolver } from 'firebase/auth';
-import { CAMPUS_NAMES, normalizeProfileHandle, POST_REPORT_REASONS, PROFILE_HANDLE_PATTERN, type Campus, type CampusSelection, type CourseChoice, type FeedCourse, type Photo, type Post, type Profile } from '../../functions/src/model';
+import { CAMPUS_NAMES, normalizeProfileHandle, POST_REPORT_REASONS, PROFILE_HANDLE_PATTERN, type Campus, type CampusSelection, type CourseChoice, type FeedCourse, type Photo, type Post, type Profile } from './shared/model';
 import { campusLabel, dateTime, eventInput, eventInstant, normalizeProfileWebsite } from './presentation';
 import { feedCall, feedError, uploadFeedPhoto } from './client';
 import { FeedGallery, FeedIcon, ProfileAvatar } from './FeedCards';
@@ -8,7 +8,7 @@ import { feedMediaUrl } from './config';
 import { FeedCoursePicker } from './FeedCoursePicker';
 import { CourseProofField, encodeCourseProof } from './CourseProofField';
 import { PushPreview } from './PushPreview';
-import { normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from '../../functions/src/pushPreview';
+import { normalizePushText, PUSH_TEASER_LIMIT, pushTextLength } from './shared/pushPreview';
 import type { CampusFeedAccount } from './useCampusFeed';
 import { ChannelPhaseField } from './ChannelPhase';
 import { offerPasswordSave } from './nativeFeedAccount';
@@ -85,6 +85,10 @@ export function ApplyForm({ account, initial, onDone, mode }: {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
+    if (mode === 'courses' && !new FormData(form).has('secretariat')) {
+      action.setError('Bitte bestätigen Sie Ihre Tätigkeit im Sekretariat.');
+      return;
+    }
     if (secretary && !courses.length) { action.setError('Bitte wählen Sie mindestens einen Kurs aus, den Sie betreuen.'); return; }
     if (!secretary && !campuses.length) { action.setError('Wähle mindestens einen Standort aus.'); return; }
     const data = { name: named(form, 'name'), reason: named(form, 'reason'), campuses };
@@ -108,7 +112,10 @@ export function ApplyForm({ account, initial, onDone, mode }: {
     {!mode && <label className="feed-switch-row"><span>Ich betreue Kurse im Sekretariat</span>
       <input className="feed-switch" type="checkbox" role="switch" checked={secretary} onChange={event => setSecretary(event.target.checked)} />
     </label>}
-    {secretary && <p>Wählen Sie die Kurse aus, die Sie im Sekretariat betreuen.</p>}
+    {mode === 'courses' && <label className="team-check">
+      <input type="checkbox" name="secretariat" required />
+      Ich betreue Kurse im Sekretariat und möchte Mitteilungen an diese Kurse senden.
+    </label>}
     {secretary ? <label>Vor- und Nachname
       <input name="name" required maxLength={48} autoComplete="name"
         defaultValue={account.viewer?.courseAuthorName ?? account.identity?.displayName ?? ''} />
@@ -136,7 +143,7 @@ export function ApplyForm({ account, initial, onDone, mode }: {
     <CourseProofField available={proofAvailable} file={proof} onChange={setProof} />
     {!secretary && <p className="feed-muted">Die Begründung ist nur für die Plattformverwaltung sichtbar.</p>}
     <FeedMessage text={action.error} error />
-    <button className="feed-button feed-primary" type="submit">{action.busy ? 'Wird beantragt …' : secretary ? 'Kursrechte beantragen' : mode ? 'Antrag senden' : 'Kanal beantragen'}</button>
+    <button className="feed-button feed-primary" type="submit">{action.busy ? 'Wird beantragt …' : secretary ? 'Schreibrechte beantragen' : mode ? 'Antrag senden' : 'Kanal beantragen'}</button>
   </fieldset></form>;
 }
 
